@@ -1,0 +1,208 @@
+## 1. Define function to clean data
+
+```{r}
+
+clean_award_data <- function(data) {
+
+  # Required columns
+  required_columns <- c(
+    "action_date",
+    "total_dollars_obligated",
+    "prime_award_transaction_place_of_performance_county_fips_code",
+    "primary_place_of_performance_county_name",
+    "primary_place_of_performance_city_name"
+  )
+
+  # Filter Virginia recipients and select required columns
+  cleaned_data <- data[
+    data$primary_place_of_performance_country_name == "UNITED STATES" &
+    data$primary_place_of_performance_state_code == "VA" &
+    data$primary_place_of_performance_state_name == "VIRGINIA",
+    required_columns
+  ]
+
+  return(cleaned_data)
+}
+
+```
+
+## 2. Function to read and combine multiple files
+
+```{r}
+
+combine_award_files <- function(file_paths) {
+  # Create an empty list to store cleaned datasets
+  cleaned_list <- list()
+
+  # Loop through all files
+  for (i in seq_along(file_paths)) {
+
+    # Read CSV file
+    data <- read.csv(
+      file_paths[i],
+      stringsAsFactors = FALSE
+    )
+
+    # Clean dataset
+    cleaned_data <- clean_award_data(data)
+
+    # Store cleaned dataset
+    cleaned_list[[i]] <- cleaned_data
+
+    # Display processing information
+    cat("Original rows:", nrow(data), "\n")
+    cat("Filtered rows:", nrow(cleaned_data), "\n")
+  }
+
+  # Append all cleaned datasets
+  combined_data <- do.call(rbind, cleaned_list)
+
+  return(combined_data)
+}
+
+```
+
+## 3. Specify dataset folder and select CSV files
+
+```{r}
+
+# Dataset folder
+data_folder <- "/Users/arpitagonnade/Arpita_study_materials/Data_science/DS_project/dataset"
+
+# Get all CSV files from the dataset folder and subfolders
+
+file_paths <- c(
+  file.path(data_folder, "FY2020_097_Contracts_Full_20261106/FY2020_097_Contracts_Full_20261106_1.csv"),
+  file.path(data_folder,"FY2020_097_Contracts_Full_20261106/FY2020_097_Contracts_Full_20261106_2.csv"),
+  file.path(data_folder, "FY2020_097_Contracts_Full_20261106/FY2020_097_Contracts_Full_20261106_3.csv"),
+  file.path(data_folder,"FY2020_097_Contracts_Full_20261106/FY2020_097_Contracts_Full_20261106_4.csv"),
+  file.path(data_folder, "FY2020_097_Contracts_Full_20261106/FY2020_097_Contracts_Full_20261106_5.csv"),
+  
+  file.path(data_folder, "FY2021_097_Contracts_Full_20261106/FY2021_097_Contracts_Full_20261106_1.csv"),
+  file.path(data_folder,"FY2021_097_Contracts_Full_20261106/FY2021_097_Contracts_Full_20261106_2.csv"),
+  file.path(data_folder, "FY2021_097_Contracts_Full_20261106/FY2021_097_Contracts_Full_20261106_3.csv"),
+  file.path(data_folder,"FY2021_097_Contracts_Full_20261106/FY2021_097_Contracts_Full_20261106_4.csv"),
+  file.path(data_folder, "FY2021_097_Contracts_Full_20261106/FY2021_097_Contracts_Full_20261106_5.csv"),
+  
+  file.path(data_folder, "FY2022_097_Contracts_Full_20261106/FY2022_097_Contracts_Full_20261106_1.csv"),
+  file.path(data_folder,"FY2022_097_Contracts_Full_20261106/FY2022_097_Contracts_Full_20261106_2.csv"),
+  file.path(data_folder, "FY2022_097_Contracts_Full_20261106/FY2022_097_Contracts_Full_20261106_3.csv"),
+  file.path(data_folder,"FY2022_097_Contracts_Full_20261106/FY2022_097_Contracts_Full_20261106_4.csv"),
+  file.path(data_folder, "FY2022_097_Contracts_Full_20261106/FY2022_097_Contracts_Full_20261106_5.csv"),
+  
+  file.path(data_folder, "FY2023_097_Contracts_Full_20261106/FY2023_097_Contracts_Full_20261106_1.csv"),
+  file.path(data_folder,"FY2023_097_Contracts_Full_20261106/FY2023_097_Contracts_Full_20261106_2.csv"),
+  file.path(data_folder, "FY2023_097_Contracts_Full_20261106/FY2023_097_Contracts_Full_20261106_3.csv"),
+  file.path(data_folder,"FY2023_097_Contracts_Full_20261106/FY2023_097_Contracts_Full_20261106_4.csv"),
+  file.path(data_folder, "FY2023_097_Contracts_Full_20261106/FY2023_097_Contracts_Full_20261106_5.csv"),
+  
+  file.path(data_folder, "FY2024_097_Contracts_Full_20261106/FY2024_097_Contracts_Full_20261106_1.csv"),
+  file.path(data_folder,"FY2024_097_Contracts_Full_20261106/FY2024_097_Contracts_Full_20261106_2.csv"),
+  file.path(data_folder, "FY2024_097_Contracts_Full_20261106/FY2024_097_Contracts_Full_20261106_3.csv"),
+  file.path(data_folder,"FY2024_097_Contracts_Full_20261106/FY2024_097_Contracts_Full_20261106_4.csv"),
+  file.path(data_folder, "FY2024_097_Contracts_Full_20261106/FY2024_097_Contracts_Full_20261106_5.csv"),
+  
+  file.path(data_folder, "FY2025_097_Contracts_Full_20261106/FY2025_097_Contracts_Full_20261106_1.csv"),
+  file.path(data_folder,"FY2025_097_Contracts_Full_20261106/FY2025_097_Contracts_Full_20261106_2.csv"),
+  file.path(data_folder, "FY2025_097_Contracts_Full_20261106/FY2025_097_Contracts_Full_20261106_3.csv"),
+  file.path(data_folder,"FY2025_097_Contracts_Full_20261106/FY2025_097_Contracts_Full_20261106_4.csv"),
+  file.path(data_folder,"FY2025_097_Contracts_Full_20261106/FY2025_097_Contracts_Full_20261106_5.csv")
+)
+
+# Number of files
+length(file_paths)
+
+```
+
+## 4. Execute cleaning and combining functions
+
+```{r}
+
+# Process and combine all datasets
+final_award_data <- combine_award_files(file_paths)
+
+output_data_folder <- "/Users/arpitagonnade/Arpita_study_materials/Data_science/DS_project/DATS6101_Final_Project_Housing/Project_dataset"
+
+# Output file path
+output_file <- file.path(
+  output_data_folder,
+  "Virginia_Combined_Award_Data.csv"
+)
+
+# Save combined dataset
+write.csv(
+  final_award_data,
+  output_file,
+  row.names = FALSE
+)
+
+cat("Final dataset saved at:", output_file)
+
+```
+## combining yearly files, performing pivot
+```{r}
+library(tidyr)
+
+head(final_award_data)
+colnames(final_award_data)
+unique(final_award_data$year)
+final_award_data$action_date <- as.Date(
+    final_award_data$action_date,
+    format = "%Y-%m-%d")
+
+class(final_award_data$action_date)
+typeof(final_award_data$action_date)
+
+final_award_data$year <- format(final_award_data$action_date, "%Y") 
+sort(unique(final_award_data$year))
+nrow(final_award_data)
+
+final_award_data <- final_award_data[
+  as.numeric(final_award_data$year) >= 2020,
+]
+
+unique(final_award_data$year)
+### PIVOT
+
+year_county_summary <- aggregate(
+  cbind(
+    Total_Dollars_Obligated = total_dollars_obligated
+  ) ~ year + primary_place_of_performance_county_name,
+  data = final_award_data,
+  FUN = function(x) c(
+    Total = sum(x, na.rm = TRUE)
+
+  )
+)
+
+
+
+head(year_county_summary,5)
+colnames(year_county_summary)
+unique(year_county_summary$year)
+
+
+# Convert long format into wide format
+county_year_pivot <- reshape(
+  year_county_summary,
+  idvar = "primary_place_of_performance_county_name",
+  timevar = "year",
+  direction = "wide"
+)
+
+names(county_year_pivot)[1] <- "county"
+# Remove the total_dollars_obligated. prefix from year columns
+names(county_year_pivot) <- sub(
+  "Total_Dollars_Obligated.",
+  "",
+  names(county_year_pivot)
+)
+
+write.csv(
+  county_year_pivot,
+  file.path(output_data_folder, "Year_County_Summary.csv"),
+  row.names = FALSE
+)
+
+```
+
