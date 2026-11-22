@@ -46,6 +46,8 @@ df = population_long.merge(
 )
 df = df.merge(contract_long, on=['FIPS', 'Year'], how='left', validate='one_to_one')
 
+df= df.drop(columns=["Contract_Count"])
+
 df = df.sort_values(['FIPS', 'Year']).reset_index(drop=True)
 
 print(df.head(12))
