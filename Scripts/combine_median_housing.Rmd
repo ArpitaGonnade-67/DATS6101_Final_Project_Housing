@@ -1,0 +1,185 @@
+```{r}
+data_folder <- "/Users/arpitagonnade/Arpita_study_materials/Data_science/DS_project/DATS6101_Final_Project_Housing/Project_dataset/"
+
+data_house <- read.csv("/Users/arpitagonnade/Arpita_study_materials/Data_science/DS_project/DATS6101_Final_Project_Housing/Project_dataset/population_housing_contract_20261121.csv")
+
+data_2020 <- read.csv("/Users/arpitagonnade/Downloads/2020/ACSDT5Y2020.B19013-Data.csv")
+data_2020$X <- NULL
+data_2020$fips <- sub("^.*US", "", as.character(data_2020$GEO_ID))
+head(data_2020,5)
+```
+```{r}
+head(data_house,5)
+```
+```{r}
+data_2020 <- data_2020[-1, ]
+# Remove the 4th column
+data_2020 <- data_2020[, -4]
+data_2020 <- data_2020[, -1]
+
+# Rename the columns
+colnames(data_2020) <- c(
+  "county",
+  "Median household income 2020",
+  "FIPS"
+)
+
+# View the result
+head(data_2020,5)
+colnames(data_2020)
+```
+```{r}
+data_2020$FIPS <- as.integer(data_2020$FIPS)
+data.frame(
+  Column_Name = names(data_2020),
+  Data_Type = sapply(data_2020, function(x) class(x)[1])
+)
+```
+```{r}
+
+data.frame(
+  Column_Name = names(data_house),
+  Data_Type = sapply(data_house, function(x) class(x)[1])
+)
+
+```
+
+```{r}
+income_data <- data_2020 
+housing_data <- data_house
+
+colnames(income_data)
+
+# Create hous_income column if it does not exist
+if (!"hous_income" %in% names(housing_data)) {
+  housing_data$hous_income <- NA_integer_
+}
+
+# Match FIPS and Year = 2020
+for (i in 1:nrow(data_2020)) {
+
+  housing_data$hous_income[
+    housing_data$FIPS == data_2020$FIPS[i] &
+    housing_data$Year == 2020
+  ] <- as.integer(data_2020$`Median household income 2020`[i])
+
+}
+
+# Check result
+head(housing_data, 12)
+
+```
+
+```{r}
+clean_income_data <- function(file_path, year) {
+
+  # Read CSV file
+  data <- read.csv(file_path)
+
+  # Remove first row (Census metadata)
+  data <- data[-1, ]
+
+  # Keep required columns
+  data <- data[, c("GEO_ID", "NAME", "B19013_001E")]
+
+  # Extract FIPS code
+  data$FIPS <- as.integer(sub(".*US", "", data$GEO_ID))
+
+  # Rename columns
+  colnames(data) <- c(
+    "Geo_Id",
+    "county",
+    paste0("Median household income ", year),
+    "FIPS"
+  )
+
+  # Convert income to numeric
+  income_col <- paste0("Median household income ", year)
+  data[[income_col]] <- as.numeric(data[[income_col]])
+
+  # Reset row names
+  rownames(data) <- NULL
+
+  return(data)
+}
+```
+
+```{r}
+data_2021 <- clean_income_data(
+  "/Users/arpitagonnade/Downloads/2021/ACSDT5Y2021.B19013-Data.csv",
+  2021
+)
+
+head(data_2021,10)
+```
+```{r}
+data_2022 <- clean_income_data(
+  "/Users/arpitagonnade/Downloads/2022/ACSDT5Y2022.B19013-Data.csv",
+  2022
+)
+
+head(data_2022,10)
+
+data_2023 <- clean_income_data(
+  "/Users/arpitagonnade/Downloads/2023/ACSDT5Y2023.B19013-Data.csv",
+  2023
+)
+
+head(data_2023,10)
+
+data_2024 <- clean_income_data(
+  "/Users/arpitagonnade/Downloads/2024/ACSDT5Y2024.B19013-Data.csv",
+  2024
+)
+
+head(data_2024,10)
+
+data_2025 <- clean_income_data(
+  "/Users/arpitagonnade/Downloads/2025/ACSDT1Y2025.B19013-Data.csv",
+  2025
+)
+
+head(data_2025,10)
+```
+```{r}
+merge_income_data <- function(housing_data, income_data, year) {
+
+  # Create income column if it doesn't exist
+  if (!"hous_income" %in% names(housing_data)) {
+    housing_data$hous_income <- NA_real_
+  }
+
+  # Identify income column for the given year
+  income_col <- paste0("Median household income ", year)
+
+
+  # Match FIPS and corresponding year
+  for (i in seq_len(nrow(income_data))) {
+
+    match_row <- housing_data$FIPS == income_data$FIPS[i] &
+                 housing_data$Year == year
+
+    housing_data$hous_income[which(match_row)] <-
+      as.numeric(income_data[[income_col]][i])
+  }
+
+  return(housing_data)
+}
+```
+
+```{r}
+housing_data <- merge_income_data(housing_data, data_2021, 2021)
+housing_data <- merge_income_data(housing_data, data_2022, 2022)
+housing_data <- merge_income_data(housing_data, data_2023, 2023)
+housing_data <- merge_income_data(housing_data, data_2024, 2024)
+housing_data <- merge_income_data(housing_data, data_2025, 2025)
+head(housing_data,20)
+```
+
+```{r}
+write.csv(
+  housing_data,
+  "/Users/arpitagonnade/Arpita_study_materials/Data_science/DS_project/DATS6101_Final_Project_Housing/Project_dataset/Virginia_Housing_Income_Combined.csv",
+  row.names = FALSE
+)
+```
