@@ -1,0 +1,24 @@
+```{r}
+data <- read.csv("population_data/cc-est2025-agesex-51.csv")
+head(data,5)
+data$older_pop_pct <- round(data$AGE65PLUS_TOT  / data$POPESTIMATE , 3)
+data <- data[data$YEAR != 1,]
+data$FIPS <- sprintf("%02d%03d", data$STATE, data$COUNTY)
+library(dplyr)
+
+data <- data %>%
+  mutate(YEAR = case_when(
+    YEAR == 2 ~ 2020,
+    YEAR == 3 ~ 2021,
+    YEAR == 4 ~ 2022,
+    YEAR == 5 ~ 2023,
+    YEAR == 6 ~ 2024,
+    YEAR == 7 ~ 2025
+  ))
+
+new_data <- data %>%
+  select(FIPS, year = YEAR, older_pop_pct)
+
+write.csv(new_data, "population_data/virginia_older_pop_pct_20261125.csv", row.names = FALSE)
+
+```
