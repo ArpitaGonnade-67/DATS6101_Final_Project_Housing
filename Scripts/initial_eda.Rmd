@@ -1,0 +1,399 @@
+#final_data
+
+```{r}
+library(knitr)
+library(ggplot2)
+library(tidyr)
+library(corrplot)
+```
+
+Step 1: This step includes loading data and checking summary stats
+```{r}
+final_data <- read.csv("/Users/arpitagonnade/Arpita_study_materials/Data_science/DS_project/DATS6101_Final_Project_Housing/Project_dataset/Project_final_dataset.csv")
+
+#renaming column names
+colnames(final_data)[colnames(final_data) == "hous_income"] <- "household_income"
+colnames(final_data)[colnames(final_data) == "Yearly_average_zhvi"] <- "average_home_value"
+
+# Summary statistics
+summary <- summary(final_data)
+summary
+```
+Step 2: Checking data quality and Validation
+
+```{r}
+
+# Missing values per column
+cols_missing <- colSums(is.na(final_data))
+cols_missing
+
+# Percentage of missing values
+round(colMeans(is.na(final_data))['household_income'] * 100, 2)
+
+#final_data[!complete.cases(final_data), ]
+
+```
+There are total `r cols_missing["household_income"]` missing household income, contributing `r round(colMeans(is.na(final_data))['household_income'] * 100, 2)` of total household incomes.
+
+```{r}
+# Identify duplicate county-year combinations
+duplicates <- final_data[
+  duplicated(final_data[c("FIPS", "year")]) |
+  duplicated(final_data[c("FIPS", "year")], fromLast = TRUE),
+]
+
+duplicates
+```
+Our data do not have any duplicates (`r nrow(duplicates)`) in county-year combination, all the rows are unique.
+
+```{r}
+length(unique(final_data$FIPS))
+
+length(unique(final_data$year))
+
+table(final_data$year)
+
+# Number of observations per county
+table(final_data$FIPS)
+
+length(final_data$FIPS)
+
+```
+There are total `r length(unique(final_data$FIPS))` counties including 38 independent cities, equivalent to `r length(unique(final_data$FIPS))` FIPS code.
+
+For a balanced dataset, every county have the same number of annual observations.
+
+This brings down our data to `r length(unique(final_data$FIPS))` * `r length(unique(final_data$year))` =  `r length(unique(final_data$FIPS)) * length(unique(final_data$year))`  observations for `r length(unique(final_data$FIPS))` Virginia county for `r length(unique(final_data$year))` years.
+
+## Describing a Single Variable (Univariate EDA)
+
+- Mean: Average value across observations.
+- Median: Middle value after sorting.
+- Center: The typical value, usually represented by mean or median.
+- Minimum: Smallest observation.
+- Maximum: Largest observation.
+- Sum: Total accumulated value.
+
+```{r}
+numeric_data <- c(
+  "older_pop_pct",
+  "Population",
+  "average_home_value",
+  "Contract_Total",
+  "household_income"
+)
+
+summary_stats <- data.frame(
+  Mean   = sapply(final_data[numeric_data], mean, na.rm = TRUE),
+  Median = sapply(final_data[numeric_data], median, na.rm = TRUE),
+  Max    = sapply(final_data[numeric_data], max, na.rm = TRUE),
+  Min    = sapply(final_data[numeric_data], min, na.rm = TRUE),
+  Sum    = sapply(final_data[numeric_data], sum, na.rm = TRUE)
+)
+```
+Below is the summary stats for all the numerical columns in the dataset
+`r kable(summary_stats, digits = 2)`
+
+Column-wise Interpretation: 
+1) older_pop_pct - The relatively close mean and median suggest that the distribution is reasonably balanced, although some counties have substantially higher proportions of older residents.
+
+2) Population - The considerable difference between the mean and median suggests a right-skewed distribution, indicating that a small number of highly populated counties influence the overall average.
+
+3) Contract_Total  - The substantial difference between the mean and median indicates an extremely right-skewed distribution, where a relatively small number of large contract values influence the overall average.
+The negative minimum also suggests that some observations may represent adjustments, cancellations, or negative contract amounts. These observations should be investigated before further analysis.
+
+4) household_income - The mean being higher than the median suggests a right-skewed distribution, indicating that some counties have substantially higher household incomes than others. This variable may help explain differences in housing values and affordability across counties.
+
+5) average_home_value - The mean being higher than the median suggests a right-skewed distribution, potentially driven by counties with significantly higher housing prices.This highlights considerable variation in housing affordability across counties.
+
+
+### Drawing graph
+
+# Contract spending
+
+```{r, fig.width=12, fig.height=9, out.width="100%"}
+
+# Convert wide data into long format
+plot_hist_data <- pivot_longer(
+  final_data[numeric_data],
+  cols = everything(),
+  names_to = "Variable",
+  values_to = "Value"
+)
+
+
+ggplot(plot_hist_data, aes(x = Value)) +
+  geom_histogram(
+    bins = 30, 
+    fill = "steelblue",
+    color = "white") +
+  facet_wrap(~Variable, scales = "free", ncol = 2) +
+  labs(
+    title = "Distribution",
+    x = "",
+    y = "Frequency"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5),
+    strip.text = element_text(size = 11, face = "bold"),
+    panel.spacing = unit(1.5, "lines")
+  )
+
+```
+
+
+
+### Check Skewness
+
+```{r}
+skew <- function(v) {
+  v <- v[!is.na(v)]
+  mean((v - mean(v))^3) / sd(v)^3
+}
+skewness_results <- sapply(
+  final_data[numeric_data],
+  function(x) skew(x)
+)
+
+```
+
+Skewness is double checked using formula. below is the values and observations
+
+
+| Variable  | Skewness | Interpretation     |
+| :---  | :-: | ---:     |
+| `r names(skewness_results)[1]` | `r skewness_results[1] `  | relatively symmetric distribution |
+| `r names(skewness_results)[2]` | `r skewness_results[2] `  | substantial right skewness |
+| `r names(skewness_results)[3]` | `r skewness_results[3] `  | strongly right-skewed distribution |
+| `r names(skewness_results)[4]` | `r skewness_results[4] `  | extreme right skewness |
+| `r names(skewness_results)[5]` | `r skewness_results[5] `  | right-skewed distribution |
+
+### Checking the Spread: Variance and Standard Deviation
+
+## Outlier detection - IQR method
+
+```{r}
+outlier_check <- function(x) {
+
+  q1 <- quantile(x, 0.25, na.rm = TRUE)
+  q3 <- quantile(x, 0.75, na.rm = TRUE)
+
+  iqr_value <- IQR(x, na.rm = TRUE)
+
+  lower <- q1 - 1.5 * iqr_value
+  upper <- q3 + 1.5 * iqr_value
+
+  sum(x < lower | x > upper, na.rm = TRUE)
+}
+
+outlier_data <- sapply(final_data[numeric_data], outlier_check)
+outlier_data
+```
+
+Upon checking outliers through inter-quantile method
+we get the following report
+
+| Variable  | Number of Outliers | Interpretation     |
+| :---  | :-: | ---:     |
+| `r names(outlier_data)[1]` | `r outlier_data[1] `  | A small number of counties have unusually high or low older population percentages.|
+| `r names(outlier_data)[2]` | `r outlier_data[2] `  | Some counties have substantially larger or smaller populations compared with the majority.|
+| `r names(outlier_data)[3]` | `r outlier_data[3] `  | Some counties have unusually high or low average home values. |
+| `r names(outlier_data)[4]` | `r outlier_data[4] `  | This variable has the highest number of outliers, indicating substantial variation in contract amounts. |
+| `r names(outlier_data)[5]` | `r outlier_data[5] `  | A few counties have unusually high or low household income values. |
+
+These findings suggest that extreme observations may influence statistical summaries and subsequent modeling results. 
+
+## Plotting boxplot to show the outlier and spread
+
+```{r , fig.width=12, fig.height=9, out.width="100%"}
+
+# Convert wide data into long format
+plot_box_data <- pivot_longer(
+  final_data[numeric_data],
+  cols = everything(),
+  names_to = "Variable",
+  values_to = "Value"
+)
+
+# Plot all boxplots in one layout
+ggplot(plot_box_data, aes(x = "", y = Value)) +
+  geom_boxplot(
+    fill = "lightblue",
+    color = "black",
+    outlier.color = "red"
+  ) +
+  facet_wrap(~Variable, scales = "free", ncol = 2) +
+  labs(
+    title = "Boxplots for Outlier Detection",
+    x = "",
+    y = "Value"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(size = 16, face = "bold", hjust = 0.5),
+    strip.text = element_text(size = 11, face = "bold"),
+    panel.spacing = unit(1.5, "lines")
+  )
+```
+
+### Covariance
+
+Covariance measures whether two variables tend to move together.
+- Positive covariance: Both variables tend to increase together.
+- Negative covariance: One variable tends to increase when the other decreases.
+- Near-zero covariance: Little linear co-movement.
+
+```{r}
+# Covariance matrix
+covariance_matrix <- cov(
+  final_data[numeric_data],
+  use = "pairwise.complete.obs"
+)
+knitr::kable(
+  covariance_matrix,
+  caption = "Covariance Matrix of Numeric Variables",
+  digits = 2,
+  format = "pipe"
+)
+```
+Interpretation from the covariance matrix:
+
+1) older_pop_pct has negative covariance with all other variable, this indicates they tends to move in opposite direction to older population proportion
+
+2) Population has positive covariance with average_home_value , Contract_Total and household_income, resembles they tends to increase together, more population demands more house values.
+
+3) Contract_Total has positive covariance with average_home_value and household_income, resembles they tends to increase together, more contracts give rise to more house values.
+
+4) household_income has positive covariance with average_home_value, increase in household income increase house values.
+
+
+### Correlation among variables
+
+Pearson measures linear association
+
+```{r}
+cor_matrix <- cor(
+  final_data[numeric_data],
+  use = "pairwise.complete.obs",
+  method = "pearson"
+)
+cor_matrix
+```
+
+
+```{r}
+corrplot(
+  cor_matrix,
+  method = "color",
+  type = "upper",
+  order = "hclust",
+  addCoef.col = "black",
+  tl.col = "black",
+  tl.srt = 45,
+  number.cex = 0.7
+)
+```
+
+Interpretation from the correlation matrix and correlation graph(heatmap) we can interpret that:
+
+1) Average home value and household income are strong positively correlated. It indicates that counties with higher household incomes tend to have substantially higher average home values.
+
+2) There is a strong positive correlation between population and contract totals. This suggests that more populated counties tend to have higher contract totals.
+
+3) The percentage of older residents has negative correlations with all other variables. This suggests that counties with a higher proportion of older residents tend to have lower population, contract totals, household income and average home values.
+
+
+### Scaling and transformation
+
+We do not need normalization or standardization. Linear regression can work directly with predictors measured on different scales.
+
+### Analysis before imputation
+```{r}
+# Extract data for 2023, 2024, and 2025
+income_data <- final_data[
+  final_data$year %in% c(2020,2021,2022,2023, 2024, 2025),
+  c("FIPS", "year", "household_income")
+]
+
+# Convert from long format to wide format
+income_comparison <- reshape(
+  income_data,
+  idvar = "FIPS",
+  timevar = "year",
+  direction = "wide"
+)
+
+# Rename columns
+names(income_comparison) <- sub(
+  "household_income\\.",
+  "income_",
+  names(income_comparison)
+)
+
+# Calculate year-to-year differences
+income_comparison$change_2020_2021 <-
+  income_comparison$income_2021 -
+  income_comparison$income_2020
+
+income_comparison$change_2021_2022 <-
+  income_comparison$income_2022 -
+  income_comparison$income_2021
+
+income_comparison$change_2022_2023 <-
+  income_comparison$income_2023 -
+  income_comparison$income_2022
+
+income_comparison$change_2023_2024 <-
+  income_comparison$income_2024 -
+  income_comparison$income_2023
+
+income_comparison$change_2024_2025 <-
+  income_comparison$income_2025 -
+  income_comparison$income_2024
+
+
+# View results
+income_comparison <- income_comparison[
+  order(income_comparison$FIPS),
+]
+
+head(income_comparison, 15)
+```
+
+### Imputations
+
+```{r}
+# Sort data by FIPS and year
+final_data <- final_data[order(final_data$FIPS, final_data$year), ]
+
+# Impute missing household_income using the previous year's value
+for (i in 2:nrow(final_data)) {
+
+  if (final_data$FIPS[i] == final_data$FIPS[i - 1] &&
+      is.na(final_data$household_income[i])) {
+
+    final_data$household_income[i] <-
+      final_data$household_income[i - 1]
+  }
+}
+```
+
+```{r}
+# Check remaining missing values
+sum(is.na(final_data$household_income))
+
+# Check missing values by year
+aggregate(
+  is.na(household_income) ~ year,
+  data = final_data,
+  FUN = sum
+)
+```
+
+To fill missing household_income values we have imputed same household_income for the same county's (FIPS) household income from the previous year, assuming the
+
+Reason of imputation: Recent year (2025) data is unavailable (will be updated by the authorities later)
+
+
+
