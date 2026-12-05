@@ -1,0 +1,241 @@
+```{r}
+data <- read.csv('pre_linear_regression_dataset.csv')
+
+# Older population as percentage points (0.247 -> 24.7) so the coefficient is per 1 point
+data$older_pop_pts <- data$older_pop_pct * 100
+
+# Contract value per person
+data$contract_per_capita <- data$Contract_Total / data$Population
+
+fitted <- lm(average_home_value ~ older_pop_pts + contract_per_capita,
+             data = data)
+
+summary(fitted)
+```
+
+### Coefficient table
+
+```{r}
+fit_sum <- summary(fitted)
+coefs   <- coef(fit_sum)
+ci      <- confint(fitted, level = 0.95)
+
+coef_table <- data.frame(
+  Estimate   = coefs[, "Estimate"],
+  Std_Error  = coefs[, "Std. Error"],
+  CI_Lower   = ci[, 1],
+  CI_Upper   = ci[, 2],
+  t_value    = coefs[, "t value"],
+  p_value    = format.pval(coefs[, "Pr(>|t|)"], digits = 3)
+)
+
+knitr::kable(coef_table, digits = 4,
+             caption = "Linear regression of average home value (95% CIs)")
+
+# Values used in the text below
+b_old  <- coefs["older_pop_pts", ]
+b_cpc  <- coefs["contract_per_capita", ]
+ci_old <- ci["older_pop_pts", ]
+ci_cpc <- ci["contract_per_capita", ]
+r2     <- fit_sum$r.squared
+f      <- fit_sum$fstatistic
+f_p    <- pf(f["value"], f["numdf"], f["dendf"], lower.tail = FALSE)
+```
+
+### Regression summary
+
+We fit a multiple linear regression predicting average home value from the share of the population aged 65+ (`older_pop_pts`, in percentage points) and federal contract value per resident (`contract_per_capita`), using `r nrow(data)` county-year observations (`r length(unique(data$FIPS))` Virginia counties and independent cities, `r length(unique(data$year))` years).
+
+The model is statistically significant overall (F(`r f["numdf"]`, `r f["dendf"]`) = `r round(f["value"], 2)`, p `r format.pval(f_p, digits = 3, eps = 0.001)`), but explains only `r round(r2 * 100, 1)`% of the variation in home values (R² = `r round(r2, 3)`), so most of what drives home prices is not captured by these two predictors.
+
+**Older population share.** Holding contract spending constant, a 1 percentage point increase in the share of residents aged 65+ is associated with a $`r format(round(abs(b_old["Estimate"])), big.mark = ",")` **decrease** in average home value (coefficient = `r format(round(b_old["Estimate"]), big.mark = ",")`, SE = `r format(round(b_old["Std. Error"]), big.mark = ",")`, 95% CI [`r format(round(ci_old[1]), big.mark = ",")`, `r format(round(ci_old[2]), big.mark = ",")`], p `r format.pval(b_old["Pr(>|t|)"], digits = 3, eps = 0.001)`).
+
+**Contract spending per resident.** Holding the older population share constant, each additional dollar of federal contract value per resident is associated with a $`r round(b_cpc["Estimate"], 2)` **increase** in average home value (SE = `r round(b_cpc["Std. Error"], 2)`, 95% CI [`r round(ci_cpc[1], 2)`, `r round(ci_cpc[2], 2)`], p `r format.pval(b_cpc["Pr(>|t|)"], digits = 3, eps = 0.001)`).
+
+**Caveat.** Each county appears six times (once per year), so observations are not independent. Standard errors from ordinary least squares are likely too small, making the p-values look stronger than they are. The models below control for year, and check whether the effects hold within counties.
+
+## Older population and contract spending, controlling for year
+
+Home values rose in every county between 2020 and 2025, largely from inflation and the post-2020 housing market. To keep that statewide trend from muddying the estimates, we add **year as a categorical predictor**. Each year gets its own baseline, so the coefficients on older population and contract spending compare counties *within the same year*.
+
+```{r}
+data$FIPS_f <- factor(data$FIPS)
+data$year_f <- factor(data$year)   # 2020 is the reference year
+
+year_model <- lm(average_home_value ~ older_pop_pts + contract_per_capita + year_f,
+                 data = data)
+
+# Same model, also giving each county its own baseline (within-county changes only)
+county_model <- lm(average_home_value ~ older_pop_pts + contract_per_capita + year_f + FIPS_f,
+                   data = data)
+
+# Pull out just the two predictors of interest from a model
+predictor_rows <- function(model, label) {
+  co <- coef(summary(model))[c("older_pop_pts", "contract_per_capita"), ]
+  ci <- confint(model)[c("older_pop_pts", "contract_per_capita"), ]
+  data.frame(
+    Model     = label,
+    Predictor = rownames(co),
+    Estimate  = co[, "Estimate"],
+    Std_Error = co[, "Std. Error"],
+    CI_Lower  = ci[, 1],
+    CI_Upper  = ci[, 2],
+    t_value   = co[, "t value"],
+    p_value   = format.pval(co[, "Pr(>|t|)"], digits = 3),
+    row.names = NULL
+  )
+}
+
+effects_table <- rbind(
+  predictor_rows(year_model,   "Across counties (controls for year)"),
+  predictor_rows(county_model, "Within counties (controls for year + county)")
+)
+
+knitr::kable(effects_table, digits = 2,
+             caption = "Effect on average home value (95% CIs)")
+
+# Values used in the text below
+ym      <- summary(year_model)
+y_co    <- coef(ym)
+y_ci    <- confint(year_model)
+cm_co   <- coef(summary(county_model))
+pts_rng <- tapply(data$older_pop_pts, data$FIPS, function(x) diff(range(x)))
+```
+
+**Across counties.** After accounting for the statewide change in home values each year, counties with a 1 percentage point higher share of residents aged 65+ have average home values $`r format(round(abs(y_co["older_pop_pts", "Estimate"])), big.mark = ",")` lower (SE = `r format(round(y_co["older_pop_pts", "Std. Error"]), big.mark = ",")`, 95% CI [`r format(round(y_ci["older_pop_pts", 1]), big.mark = ",")`, `r format(round(y_ci["older_pop_pts", 2]), big.mark = ",")`], p `r format.pval(y_co["older_pop_pts", "Pr(>|t|)"], digits = 3, eps = 0.001)`). Each additional dollar of federal contract value per resident is associated with $`r round(y_co["contract_per_capita", "Estimate"], 2)` higher average home value (SE = `r round(y_co["contract_per_capita", "Std. Error"], 2)`, 95% CI [`r round(y_ci["contract_per_capita", 1], 2)`, `r round(y_ci["contract_per_capita", 2], 2)`], p `r format.pval(y_co["contract_per_capita", "Pr(>|t|)"], digits = 3, eps = 0.001)`). Adding year raises R² from `r round(r2, 3)` to `r round(ym$r.squared, 3)`.
+
+**Within counties.** When each county also gets its own baseline, the model can only use changes *within* a county over the six years. Neither predictor is then significant (older population p = `r round(cm_co["older_pop_pts", "Pr(>|t|)"], 2)`, contract spending p = `r round(cm_co["contract_per_capita", "Pr(>|t|)"], 2)`). A county's older-population share changed by a median of only `r round(median(pts_rng), 1)` percentage points over 2020–2025, which is too little variation to detect an effect within a county.
+
+**Interpretation.** Older-population share and contract spending distinguish *which counties* have higher or lower home values, but we find no evidence that *changes* in either within a county move its home values over this period. The across-county relationships are associations: for example, counties with older populations tend to be rural, and rural counties have lower home values, so age share may partly stand in for rural versus urban differences.
+
+## Do changes in contract spending come before faster home-value growth?
+
+The models above compare counties at the same point in time. To ask about change **over time**, we look at each county's year-to-year changes:
+
+- **Change in contract dollars per resident** from year *t*−1 to *t*
+- **Change in older-population share** (percentage points) from year *t*−1 to *t*
+- **Home-value growth** (percent) from year *t* to *t*+1, the following year
+
+Working in changes removes anything fixed about a county (for example, Northern Virginia's consistently higher prices), because a county's stable level cancels out when one year is subtracted from the next. We also include **year as a categorical predictor**, because the 2021–22 housing boom raised growth in every county at once. Standard errors are **clustered by county**, since each county appears in up to four rows.
+
+### Building the change variables
+
+```{r}
+library(sandwich)  # clustered standard errors
+library(lmtest)    # coeftest() / coefci() with clustered errors
+
+# Previous year's values, shifted forward one year so they line up with year t
+prev_year <- data[, c("FIPS", "year", "contract_per_capita", "older_pop_pts")]
+prev_year$year <- prev_year$year + 1
+names(prev_year)[3:4] <- c("contract_per_capita_prev", "older_pop_pts_prev")
+
+# Next year's home value, shifted back one year so it lines up with year t
+next_year <- data[, c("FIPS", "year", "average_home_value")]
+next_year$year <- next_year$year - 1
+names(next_year)[3] <- "home_value_next"
+
+# Only years with both a previous and a next year survive the merges (2021-2024)
+changes <- merge(merge(data[, c("FIPS", "CTYNAME", "year", "Population",
+                                "contract_per_capita", "older_pop_pts",
+                                "average_home_value")],
+                       prev_year, by = c("FIPS", "year")),
+                 next_year, by = c("FIPS", "year"))
+
+changes$contract_change <- changes$contract_per_capita - changes$contract_per_capita_prev
+changes$older_change    <- changes$older_pop_pts - changes$older_pop_pts_prev
+changes$growth_next_pct <- 100 * (changes$home_value_next / changes$average_home_value - 1)
+
+# Express contract change per $1,000 per resident so the coefficient is readable
+changes$contract_change_k <- changes$contract_change / 1000
+
+changes$year_f <- factor(changes$year)
+
+table(changes$year)
+```
+
+### Spread of the contract changes
+
+```{r}
+summary(changes$contract_change)
+quantile(changes$contract_change, c(0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99))
+
+hist(changes$contract_change, breaks = 60,
+     main = "Year-to-year change in contract dollars per resident",
+     xlab = "Change in contract $ per resident")
+
+# The largest changes and where they come from
+extremes <- changes[order(-abs(changes$contract_change)),
+                    c("CTYNAME", "year", "Population", "contract_per_capita_prev",
+                      "contract_per_capita", "contract_change", "growth_next_pct")]
+knitr::kable(head(extremes, 10), digits = 1, row.names = FALSE,
+             caption = "Ten largest year-to-year changes in contract $ per resident")
+```
+
+Half of all county-years change by less than $`r round(max(abs(quantile(changes$contract_change, c(0.25, 0.75)))))` per resident, but a handful change by thousands. These come mostly from small jurisdictions where a single large award, divided by a small population, produces an extreme per-resident value. For example, `r extremes$CTYNAME[1]` (population `r format(extremes$Population[1], big.mark = ",")`) changed by $`r format(round(extremes$contract_change[1]), big.mark = ",")` per resident in `r extremes$year[1]`. Values like these can pull hard on the slope. Radford city has the largest change, so we fit the model twice: once on all data and once without Radford.
+
+### Models
+
+```{r}
+change_model <- lm(growth_next_pct ~ contract_change_k + older_change + year_f,
+                   data = changes)
+
+change_model_no_radford <- lm(growth_next_pct ~ contract_change_k + older_change + year_f,
+                              data = changes[changes$CTYNAME != "Radford city", ])
+
+# Clustered-by-county results for the two predictors of interest
+clustered_rows <- function(model, label) {
+  vc <- vcovCL(model, cluster = ~ FIPS)
+  ct <- coeftest(model, vcov = vc)
+  ci <- coefci(model, vcov = vc)
+  keep <- c("contract_change_k", "older_change")
+  data.frame(
+    Model     = label,
+    Predictor = c("Contract change (per $1,000 per resident)",
+                  "Older-population change (per 1 pt)"),
+    Estimate  = ct[keep, "Estimate"],
+    Std_Error = ct[keep, "Std. Error"],
+    CI_Lower  = ci[keep, 1],
+    CI_Upper  = ci[keep, 2],
+    p_value   = format.pval(ct[keep, "Pr(>|t|)"], digits = 3),
+    row.names = NULL
+  )
+}
+
+change_table <- rbind(
+  clustered_rows(change_model,            "All data"),
+  clustered_rows(change_model_no_radford, "Without Radford city")
+)
+
+knitr::kable(change_table, digits = 3,
+             caption = "Effect on next-year home-value growth (percentage points), county-clustered 95% CIs")
+
+# Values used in the text below
+ch_all    <- change_table[change_table$Model == "All data", ]
+ch_norad  <- change_table[change_table$Model == "Without Radford city", ]
+yr_growth <- tapply(changes$growth_next_pct, changes$year, mean)
+```
+
+### Interpretation
+
+Average home-value growth in the following year ranged from `r round(min(yr_growth), 1)`% (for *t* = `r names(which.min(yr_growth))`) to `r round(max(yr_growth), 1)`% (for *t* = `r names(which.max(yr_growth))`), which is why year must be in the model. With year included, the model explains `r round(summary(change_model)$r.squared * 100, 1)`% of the variation in growth, almost all of it from the year terms.
+
+**Contract spending.** Using all `r nrow(changes)` county-years, a $1,000 per-resident increase in contract spending is associated with `r round(abs(ch_all$Estimate[1]), 3)` percentage points **lower** home-value growth the following year (95% CI [`r round(ch_all$CI_Lower[1], 3)`, `r round(ch_all$CI_Upper[1], 3)`], p = `r ch_all$p_value[1]`). Without Radford city, the association is no longer statistically significant (estimate = `r round(ch_norad$Estimate[1], 3)`, 95% CI [`r round(ch_norad$CI_Lower[1], 3)`, `r round(ch_norad$CI_Upper[1], 3)`], p = `r ch_norad$p_value[1]`). Because the result depends on a single small city, we find **no robust evidence** that counties whose contract spending per resident increased saw faster (or slower) home-value growth the following year. Whether very large contract swings like Radford's affect local housing markets cannot be judged from one case.
+
+**Older population.** A 1 percentage point increase in a county's older-population share is associated with `r round(abs(ch_all$Estimate[2]), 2)` percentage points **lower** home-value growth the following year (95% CI [`r round(ch_all$CI_Lower[2], 2)`, `r round(ch_all$CI_Upper[2], 2)`], p = `r ch_all$p_value[2]`), and this holds without Radford (p = `r ch_norad$p_value[2]`). Typical yearly changes in older share are small (median `r round(median(changes$older_change), 1)` points), so this is an association across modest shifts, which may reflect who is moving into or out of a county rather than aging itself.
+
+**Limitations.** The final design uses only 2021–2024 as base years (`r nrow(changes)` of `r nrow(data)` rows), because each row needs both a previous year and a following year. Six years of data is a short window for detecting how contract money feeds into housing markets. All results are associations, not causal effects.
+
+```{r}
+print(head(changes))
+
+```
+
+
+```{r}
+
+change_model_2 <- lm(growth_next_pct ~ contract_change_k + older_change + year_f + household_income,
+                   data = changes)
+
+print(change_model_2)
+
+```
