@@ -9,7 +9,8 @@ library(corrplot)
 
 Step 1: This step includes loading data and checking summary stats
 ```{r}
-final_data <- read.csv("Combined_files/combined_file_20261201.csv")
+#final_data <- read.csv("Combined_files/combined_file_20261201.csv")
+final_data <- read.csv("/Users/arpitagonnade/Arpita_study_materials/Data_science/DS_project/DATS6101_Final_Project_Housing/Project_dataset/Project_final_dataset.csv")
 
 #renaming column names
 colnames(final_data)[colnames(final_data) == "hous_income"] <- "household_income"
