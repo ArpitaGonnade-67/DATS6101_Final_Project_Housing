@@ -9,7 +9,7 @@ library(corrplot)
 
 Step 1: This step includes loading data and checking summary stats
 ```{r}
-final_data <- read.csv("/Users/arpitagonnade/Arpita_study_materials/Data_science/DS_project/DATS6101_Final_Project_Housing/Project_dataset/Project_final_dataset.csv")
+final_data <- read.csv("Combined_files/combined_file_20261201.csv")
 
 #renaming column names
 colnames(final_data)[colnames(final_data) == "hous_income"] <- "household_income"
@@ -33,7 +33,7 @@ round(colMeans(is.na(final_data))['household_income'] * 100, 2)
 #final_data[!complete.cases(final_data), ]
 
 ```
-There are total `r cols_missing["household_income"]` missing household income, contributing `r round(colMeans(is.na(final_data))['household_income'] * 100, 2)` of total household incomes.
+There are `r cols_missing["household_income"]` total rows missing household income, which is `r round(colMeans(is.na(final_data))['household_income'] * 100, 2)` percent of total household incomes.
 
 ```{r}
 # Identify duplicate county-year combinations
@@ -44,7 +44,7 @@ duplicates <- final_data[
 
 duplicates
 ```
-Our data do not have any duplicates (`r nrow(duplicates)`) in county-year combination, all the rows are unique.
+Our data do not have any duplicates (`r nrow(duplicates)`) among county-year combinations, all the rows are unique.
 
 ```{r}
 length(unique(final_data$FIPS))
@@ -59,11 +59,11 @@ table(final_data$FIPS)
 length(final_data$FIPS)
 
 ```
-There are total `r length(unique(final_data$FIPS))` counties including 38 independent cities, equivalent to `r length(unique(final_data$FIPS))` FIPS code.
+There are `r length(unique(final_data$FIPS))` total counties including 38 independent cities, equivalent to `r length(unique(final_data$FIPS))` unique FIPS codes.
 
-For a balanced dataset, every county have the same number of annual observations.
+Every county has the same number of annual observations.
 
-This brings down our data to `r length(unique(final_data$FIPS))` * `r length(unique(final_data$year))` =  `r length(unique(final_data$FIPS)) * length(unique(final_data$year))`  observations for `r length(unique(final_data$FIPS))` Virginia county for `r length(unique(final_data$year))` years.
+This brings our data to `r length(unique(final_data$FIPS))` * `r length(unique(final_data$year))` =  `r length(unique(final_data$FIPS)) * length(unique(final_data$year))`  observations for `r length(unique(final_data$FIPS))` Virginia county for `r length(unique(final_data$year))` years.
 
 ## Describing a Single Variable (Univariate EDA)
 
@@ -158,7 +158,7 @@ skewness_results <- sapply(
 
 ```
 
-Skewness is double checked using formula. below is the values and observations
+Skewness is double checked using the formula. Below is the values and observations
 
 
 | Variable  | Skewness | Interpretation     |
@@ -191,7 +191,7 @@ outlier_data <- sapply(final_data[numeric_data], outlier_check)
 outlier_data
 ```
 
-Upon checking outliers through inter-quantile method
+Upon checking outliers through the inter-quantile method
 we get the following report
 
 | Variable  | Number of Outliers | Interpretation     |
@@ -259,13 +259,13 @@ knitr::kable(
 ```
 Interpretation from the covariance matrix:
 
-1) older_pop_pct has negative covariance with all other variable, this indicates they tends to move in opposite direction to older population proportion
+1) older_pop_pct has negative covariance with all other variables, this indicates they tend to move in the opposite direction to the older population proportion.
 
-2) Population has positive covariance with average_home_value , Contract_Total and household_income, resembles they tends to increase together, more population demands more house values.
+2) Population has positive covariance with average_home_value, Contract_Total and household_income, they tend to increase together.
 
-3) Contract_Total has positive covariance with average_home_value and household_income, resembles they tends to increase together, more contracts give rise to more house values.
+3) Contract_Total has positive covariance with average_home_value and household_income, they tend to increase together.
 
-4) household_income has positive covariance with average_home_value, increase in household income increase house values.
+4) household_income has positive covariance with average_home_value,
 
 
 ### Correlation among variables
@@ -297,7 +297,7 @@ corrplot(
 
 Interpretation from the correlation matrix and correlation graph(heatmap) we can interpret that:
 
-1) Average home value and household income are strong positively correlated. It indicates that counties with higher household incomes tend to have substantially higher average home values.
+1) Average home value and household income are strongly positively correlated. It indicates that counties with higher household incomes tend to have substantially higher average home values.
 
 2) There is a strong positive correlation between population and contract totals. This suggests that more populated counties tend to have higher contract totals.
 
@@ -391,9 +391,15 @@ aggregate(
 )
 ```
 
-To fill missing household_income values we have imputed same household_income for the same county's (FIPS) household income from the previous year, assuming the
+To fill in missing household_income values we have imputed the household_income for the same county's household income from the previous year. This is based on an assumption that the incomes didn't change very much. 
 
-Reason of imputation: Recent year (2025) data is unavailable (will be updated by the authorities later)
+Reason for imputation: Recent year (2025) data is unavailable (will be updated by the authorities later)
 
 
 
+
+### Export dataset for linear regression
+
+```{r}
+write.csv(final_data, "pre_linear_regression_dataset.csv", row.names = FALSE)
+```
