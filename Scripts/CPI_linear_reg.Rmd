@@ -1,0 +1,47 @@
+---
+title: "Linear Regression with inflation"
+output: html_document
+date: "2026-12-05"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+first_data <- read.csv("/Users/mennayohannes/final_project_dataset.csv")
+second_data <- read.csv("/Users/mennayohannes/VA_combined_inflation.csv")
+
+infl <- unique(second_data[, c("Year", "Inflation_rate")])
+infl$Inflation_rate <- as.numeric(infl$Inflation_rate)
+
+final_data <- merge(first_data, infl, by = "Year", all.x = TRUE)
+
+final_data <- final_data[order(final_data$FIPS, final_data$Year), ]
+final_data <- final_data[, c("FIPS", "Year", "older_pop_pct", "CTYNAME", "Population",
+                             "Yearly_average_zhvi", "Contract_Total", "hous_income",
+                             "Inflation_rate")]
+
+final_data$contract_per_capita <- final_data$Contract_Total / final_data$Population
+
+```
+
+
+```{r}
+model <- lm(Yearly_average_zhvi~ Inflation_rate + older_pop_pct + contract_per_capita, data = final_data)
+
+summary(model)
+```
+
+```{r}
+final_data$FIPS_f <- factor(final_data$FIPS)
+final_data$Year_f <- factor(final_data$Year)
+
+year_model <- lm(Yearly_average_zhvi ~ older_pop_pct + contract_per_capita + Year_f,
+                 data = final_data)
+county_model <- lm(Yearly_average_zhvi ~ older_pop_pct + contract_per_capita + Year_f + FIPS_f, data = final_data)
+
+year_model
+
+county_model
+```
