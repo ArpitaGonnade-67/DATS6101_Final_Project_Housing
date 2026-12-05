@@ -355,7 +355,7 @@ display: none;
 <pre class="r"><code>data &lt;- read.csv(&#39;pre_linear_regression_dataset.csv&#39;)
 
 # Drop household income
-#data &lt;- data[, names(data) != &quot;household_income&quot;]
+data &lt;- data[, names(data) != &quot;household_income&quot;]
 
 # Older population as percentage points (0.247 -&gt; 24.7) so the coefficient is per 1 point
 data$older_pop_pts &lt;- data$older_pop_pct * 100
@@ -964,98 +964,6 @@ base years (532 of 798 rows), because each row needs both a previous
 year and a following year. Six years of data is a short window for
 detecting how contract money feeds into housing markets. All results are
 associations, not causal effects.</p>
-<div id="section" class="section level4">
-<h4>————— —————–</h4>
-<pre class="r"><code>household_income_year_model &lt;- lm(average_home_value ~ older_pop_pts + contract_per_capita + household_income + year_f,
-                 data = data)
-
-# Pull out just the two predictors of interest from a model
-predictor_household_income_rows &lt;- function(model, label) {
-  co &lt;- coef(summary(model))[c(&quot;older_pop_pts&quot;, &quot;contract_per_capita&quot;, &quot;household_income&quot;), ]
-  ci &lt;- confint(model)[c(&quot;older_pop_pts&quot;, &quot;contract_per_capita&quot;, &quot;household_income&quot;), ]
-  data.frame(
-    Model     = label,
-    Predictor = rownames(co),
-    Estimate  = co[, &quot;Estimate&quot;],
-    Std_Error = co[, &quot;Std. Error&quot;],
-    CI_Lower  = ci[, 1],
-    CI_Upper  = ci[, 2],
-    t_value   = co[, &quot;t value&quot;],
-    p_value   = format.pval(co[, &quot;Pr(&gt;|t|)&quot;], digits = 3),
-    row.names = NULL
-  )
-}
-
-effects_table &lt;- predictor_household_income_rows(household_income_year_model,   &quot;Across counties (controls for year)&quot;)
-
-
-knitr::kable(effects_table, digits = 2,
-             caption = &quot;Effect on average home value (95% CIs)&quot;)</code></pre>
-<table style="width:100%;">
-<caption>Effect on average home value (95% CIs)</caption>
-<colgroup>
-<col width="32%" />
-<col width="18%" />
-<col width="8%" />
-<col width="9%" />
-<col width="8%" />
-<col width="8%" />
-<col width="7%" />
-<col width="8%" />
-</colgroup>
-<thead>
-<tr class="header">
-<th align="left">Model</th>
-<th align="left">Predictor</th>
-<th align="right">Estimate</th>
-<th align="right">Std_Error</th>
-<th align="right">CI_Lower</th>
-<th align="right">CI_Upper</th>
-<th align="right">t_value</th>
-<th align="left">p_value</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td align="left">Across counties (controls for year)</td>
-<td align="left">older_pop_pts</td>
-<td align="right">359.10</td>
-<td align="right">426.79</td>
-<td align="right">-478.67</td>
-<td align="right">1196.87</td>
-<td align="right">0.84</td>
-<td align="left">0.4</td>
-</tr>
-<tr class="even">
-<td align="left">Across counties (controls for year)</td>
-<td align="left">contract_per_capita</td>
-<td align="right">2.02</td>
-<td align="right">0.47</td>
-<td align="right">1.09</td>
-<td align="right">2.94</td>
-<td align="right">4.27</td>
-<td align="left">2.15e-05</td>
-</tr>
-<tr class="odd">
-<td align="left">Across counties (controls for year)</td>
-<td align="left">household_income</td>
-<td align="right">5.04</td>
-<td align="right">0.09</td>
-<td align="right">4.87</td>
-<td align="right">5.21</td>
-<td align="right">57.73</td>
-<td align="left">&lt; 2e-16</td>
-</tr>
-</tbody>
-</table>
-<pre class="r"><code># Values used in the text below
-#ym      &lt;- summary(household_income_year_model)
-
-#y_ci    &lt;- confint(household_income_year_model)
-
-#pts_rng &lt;- tapply(data$older_pop_pts, data$FIPS, function(x) diff(range(x)))</code></pre>
-<p>###——————-####</p>
-</div>
 </div>
 </div>
 

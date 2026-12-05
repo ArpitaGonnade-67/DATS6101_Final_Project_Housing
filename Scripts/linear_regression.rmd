@@ -2,7 +2,7 @@
 data <- read.csv('pre_linear_regression_dataset.csv')
 
 # Drop household income
-#data <- data[, names(data) != "household_income"]
+data <- data[, names(data) != "household_income"]
 
 # Older population as percentage points (0.247 -> 24.7) so the coefficient is per 1 point
 data$older_pop_pts <- data$older_pop_pct * 100
@@ -229,46 +229,3 @@ Average home-value growth in the following year ranged from `r round(min(yr_grow
 **Limitations.** The final design uses only 2021–2024 as base years (`r nrow(changes)` of `r nrow(data)` rows), because each row needs both a previous year and a following year. Six years of data is a short window for detecting how contract money feeds into housing markets. All results are associations, not causal effects.
 
 
-#### --------------- -----------------####
-```{r}
-household_income_year_model <- lm(average_home_value ~ older_pop_pts + contract_per_capita + household_income + year_f,
-                 data = data)
-
-# Pull out just the two predictors of interest from a model
-predictor_household_income_rows <- function(model, label) {
-  co <- coef(summary(model))[c("older_pop_pts", "contract_per_capita", "household_income"), ]
-  ci <- confint(model)[c("older_pop_pts", "contract_per_capita", "household_income"), ]
-  data.frame(
-    Model     = label,
-    Predictor = rownames(co),
-    Estimate  = co[, "Estimate"],
-    Std_Error = co[, "Std. Error"],
-    CI_Lower  = ci[, 1],
-    CI_Upper  = ci[, 2],
-    t_value   = co[, "t value"],
-    p_value   = format.pval(co[, "Pr(>|t|)"], digits = 3),
-    row.names = NULL
-  )
-}
-
-effects_table <- predictor_household_income_rows(household_income_year_model,   "Across counties (controls for year)")
-
-
-knitr::kable(effects_table, digits = 2,
-             caption = "Effect on average home value (95% CIs)")
-
-# Values used in the text below
-#ym      <- summary(household_income_year_model)
-
-#y_ci    <- confint(household_income_year_model)
-
-#pts_rng <- tapply(data$older_pop_pts, data$FIPS, function(x) diff(range(x)))
-
-
-```
-
-###-------------------####
-
-```{r}
-
-```
