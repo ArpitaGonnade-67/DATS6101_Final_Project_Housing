@@ -9,7 +9,7 @@ library(corrplot)
 
 Step 1: This step includes loading data and checking summary stats
 ```{r}
-final_data <- read.csv("Combined_files/combined_file_20261201.csv")
+final_data <- read.csv("real_final_project_dataset.csv")
 
 #renaming column names
 colnames(final_data)[colnames(final_data) == "hous_income"] <- "household_income"
@@ -401,5 +401,5 @@ Reason for imputation: Recent year (2025) data is unavailable (will be updated b
 ### Export dataset for linear regression
 
 ```{r}
-write.csv(final_data, "pre_linear_regression_dataset.csv", row.names = FALSE)
+write.csv(final_data, "pre_linear_regression_dataset_v2.csv", row.names = FALSE)
 ```
