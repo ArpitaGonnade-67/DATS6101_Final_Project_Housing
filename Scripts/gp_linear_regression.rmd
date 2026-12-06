@@ -289,7 +289,9 @@ Average home-value growth in the following year ranged from `r round(min(yr_grow
 
 ```{r}
 print(head(changes))
-
+summary(changes)
+cols_missing <- colSums(is.na(changes))
+print(cols_missing)
 ```
 
 
@@ -365,3 +367,16 @@ contr_fe   <- fe_table[fe_table$Model == "Year + county + clustering" & grepl("c
 ```
 
 With county added, the older-population association shrinks from `r round(older_main$Estimate, 2)` (p = `r format.pval(older_main$p_value, digits = 3)`) to `r round(older_fe$Estimate, 2)` (p = `r round(older_fe$p_value, 2)`). The association therefore comes from differences **between** counties: counties whose older-population share rose faster tended to see slower home-value growth throughout the period, rather than a county's growth slowing in the years its older share rose most. Contract changes remain unrelated to growth (estimate = `r round(contr_fe$Estimate, 3)`, p = `r round(contr_fe$p_value, 2)`).
+
+
+```{r}
+
+write.csv(changes, 'changes_dataset_20261206.csv')
+
+```
+
+
+```{r}
+
+```
+
