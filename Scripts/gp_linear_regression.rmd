@@ -1,5 +1,5 @@
 ```{r}
-data <- read.csv('pre_linear_regression_dataset.csv')
+data <- read.csv('pre_linear_regression_dataset_v2.csv')
 
 # Older population as percentage points (0.247 -> 24.7) so the coefficient is per 1 point
 data$older_pop_pts <- data$older_pop_pct * 100
@@ -12,6 +12,10 @@ fitted <- lm(average_home_value ~ older_pop_pts + contract_per_capita,
 
 summary(fitted)
 ```
+
+
+
+
 
 ### Coefficient table
 
@@ -57,6 +61,50 @@ The model is statistically significant overall (F(`r f["numdf"]`, `r f["dendf"]`
 ## Older population and contract spending, controlling for year
 
 Home values rose in every county between 2020 and 2025, largely from inflation and the post-2020 housing market. To keep that statewide trend from muddying the estimates, we add **year as a categorical predictor**. Each year gets its own baseline, so the coefficients on older population and contract spending compare counties *within the same year*.
+
+```{r}
+# Older population as percentage points (0.247 -> 24.7) so the coefficient is per 1 point
+data$older_pop_pts <- data$older_pop_pct * 100
+
+# Contract value per person
+data$contract_per_capita <- data$Contract_Total / data$Population
+
+fitted_real <- lm(average_home_value ~ older_pop_pts + real_contract_per_capita,
+             data = data)
+
+summary(fitted_real)
+
+```
+
+
+```{r}
+fit_sum_real <- summary(fitted_real)
+coefs_real   <- coef(fit_sum_real)
+ci_real      <- confint(fitted_real, level = 0.95)
+
+coef_table <- data.frame(
+  Estimate   = coefs_real[, "Estimate"],
+  Std_Error  = coefs_real[, "Std. Error"],
+  CI_Lower   = ci_real[, 1],
+  CI_Upper   = ci_real[, 2],
+  t_value    = coefs_real[, "t value"],
+  p_value    = format.pval(coefs_real[, "Pr(>|t|)"], digits = 3)
+)
+
+knitr::kable(coef_table, digits = 4,
+             caption = "Linear regression of average home value (95% CIs)")
+
+# Values used in the text below
+b_old  <- coefs_real["older_pop_pts", ]
+b_cpc  <- coefs_real["real_contract_per_capita", ]
+ci_old <- ci_real["older_pop_pts", ]
+ci_cpc <- ci_real["real_contract_per_capita", ]
+r2     <- fit_sum$r.squared
+f      <- fit_sum$fstatistic
+f_p    <- pf(f["value"], f["numdf"], f["dendf"], lower.tail = FALSE)
+```
+
+
 
 ```{r}
 data$FIPS_f <- factor(data$FIPS)
