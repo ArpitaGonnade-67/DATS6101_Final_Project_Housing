@@ -24,6 +24,7 @@ data$year_f <- factor(data$year)
 
 household_income_year_model <- lm(average_home_value ~ older_pop_pts + contract_per_capita + household_income + year_f,
                  data = data)
+household_income_county_model <- lm(average_home_value ~ older_pop_pts + contract_per_capita + household_income + year_f + FIPS_f,data = data)
 
 # Pull out just the two predictors of interest from a model
 predictor_household_income_rows <- function(model, label) {
@@ -42,10 +43,20 @@ predictor_household_income_rows <- function(model, label) {
   )
 }
 
-effects_table <- predictor_household_income_rows(household_income_year_model,   "Across counties (controls for year)")
 
+  
+effects_table <- rbind(
+  predictor_household_income_rows(household_income_year_model,   "Across counties (controls for year)"),
+  predictor_household_income_rows(household_income_county_model, "Within counties (controls for year + county)")
+)
 
 knitr::kable(effects_table, digits = 2,
              caption = "Effect on average home value (95% CIs)")
-summary(household_income_year_model)
+
+# Values used in the text below
+ym      <- summary(household_income_year_model)
+y_co    <- coef(ym)
+y_ci    <- confint(household_income_year_model)
+cm_co   <- coef(summary(household_income_county_model))
+pts_rng <- tapply(data$older_pop_pts, data$FIPS, function(x) diff(range(x)))
 ```

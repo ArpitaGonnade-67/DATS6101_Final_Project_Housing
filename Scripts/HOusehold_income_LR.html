@@ -371,6 +371,7 @@ data$year_f &lt;- factor(data$year)
 
 household_income_year_model &lt;- lm(average_home_value ~ older_pop_pts + contract_per_capita + household_income + year_f,
                  data = data)
+household_income_county_model &lt;- lm(average_home_value ~ older_pop_pts + contract_per_capita + household_income + year_f + FIPS_f,data = data)
 
 # Pull out just the two predictors of interest from a model
 predictor_household_income_rows &lt;- function(model, label) {
@@ -389,22 +390,26 @@ predictor_household_income_rows &lt;- function(model, label) {
   )
 }
 
-effects_table &lt;- predictor_household_income_rows(household_income_year_model,   &quot;Across counties (controls for year)&quot;)
 
+  
+effects_table &lt;- rbind(
+  predictor_household_income_rows(household_income_year_model,   &quot;Across counties (controls for year)&quot;),
+  predictor_household_income_rows(household_income_county_model, &quot;Within counties (controls for year + county)&quot;)
+)
 
 knitr::kable(effects_table, digits = 2,
              caption = &quot;Effect on average home value (95% CIs)&quot;)</code></pre>
 <table style="width:100%;">
 <caption>Effect on average home value (95% CIs)</caption>
 <colgroup>
-<col width="32%" />
-<col width="18%" />
-<col width="8%" />
-<col width="9%" />
-<col width="8%" />
-<col width="8%" />
+<col width="37%" />
+<col width="16%" />
 <col width="7%" />
 <col width="8%" />
+<col width="7%" />
+<col width="7%" />
+<col width="6%" />
+<col width="7%" />
 </colgroup>
 <thead>
 <tr class="header">
@@ -449,35 +454,44 @@ knitr::kable(effects_table, digits = 2,
 <td align="right">57.73</td>
 <td align="left">&lt; 2e-16</td>
 </tr>
+<tr class="even">
+<td align="left">Within counties (controls for year + county)</td>
+<td align="left">older_pop_pts</td>
+<td align="right">1031.26</td>
+<td align="right">1122.48</td>
+<td align="right">-1172.82</td>
+<td align="right">3235.35</td>
+<td align="right">0.92</td>
+<td align="left">0.359</td>
+</tr>
+<tr class="odd">
+<td align="left">Within counties (controls for year + county)</td>
+<td align="left">contract_per_capita</td>
+<td align="right">-0.32</td>
+<td align="right">0.30</td>
+<td align="right">-0.90</td>
+<td align="right">0.26</td>
+<td align="right">-1.09</td>
+<td align="left">0.277</td>
+</tr>
+<tr class="even">
+<td align="left">Within counties (controls for year + county)</td>
+<td align="left">household_income</td>
+<td align="right">1.54</td>
+<td align="right">0.14</td>
+<td align="right">1.26</td>
+<td align="right">1.82</td>
+<td align="right">10.92</td>
+<td align="left">&lt;2e-16</td>
+</tr>
 </tbody>
 </table>
-<pre class="r"><code>summary(household_income_year_model)</code></pre>
-<pre><code>## 
-## Call:
-## lm(formula = average_home_value ~ older_pop_pts + contract_per_capita + 
-##     household_income + year_f, data = data)
-## 
-## Residuals:
-##     Min      1Q  Median      3Q     Max 
-## -182731  -34811   -8242   24169  446251 
-## 
-## Coefficients:
-##                       Estimate Std. Error t value Pr(&gt;|t|)    
-## (Intercept)         -1.004e+05  1.296e+04  -7.746 2.90e-14 ***
-## older_pop_pts        3.591e+02  4.268e+02   0.841   0.4004    
-## contract_per_capita  2.015e+00  4.715e-01   4.274 2.15e-05 ***
-## household_income     5.042e+00  8.734e-02  57.729  &lt; 2e-16 ***
-## year_f2021           1.180e+04  7.110e+03   1.660   0.0973 .  
-## year_f2022           1.212e+04  7.162e+03   1.692   0.0911 .  
-## year_f2023           7.274e+03  7.221e+03   1.007   0.3141    
-## year_f2024           1.346e+04  7.277e+03   1.850   0.0646 .  
-## year_f2025           1.613e+04  7.326e+03   2.202   0.0280 *  
-## ---
-## Signif. codes:  0 &#39;***&#39; 0.001 &#39;**&#39; 0.01 &#39;*&#39; 0.05 &#39;.&#39; 0.1 &#39; &#39; 1
-## 
-## Residual standard error: 57890 on 789 degrees of freedom
-## Multiple R-squared:  0.8477, Adjusted R-squared:  0.8461 
-## F-statistic: 548.8 on 8 and 789 DF,  p-value: &lt; 2.2e-16</code></pre>
+<pre class="r"><code># Values used in the text below
+ym      &lt;- summary(household_income_year_model)
+y_co    &lt;- coef(ym)
+y_ci    &lt;- confint(household_income_year_model)
+cm_co   &lt;- coef(summary(household_income_county_model))
+pts_rng &lt;- tapply(data$older_pop_pts, data$FIPS, function(x) diff(range(x)))</code></pre>
 
 
 
