@@ -406,7 +406,6 @@ Reason for imputation: Recent year (2025) data is unavailable (will be updated b
 
 data <- final_data
 
-```{r}
 # Older population as percentage points (0.247 -> 24.7) so the coefficient is per 1 point
 data$older_pop_pts <- data$older_pop_pct * 100
 
@@ -486,6 +485,150 @@ knitr::kable(head(extremes, 10), digits = 1, row.names = FALSE,
 ```
 
 Half of all county-years change by less than $`r round(max(abs(quantile(changes$contract_change, c(0.25, 0.75)))))` per resident, but a handful change by thousands. These come mostly from small jurisdictions where a single large award, divided by a small population, produces an extreme per-resident value. For example, `r extremes$CTYNAME[1]` (population `r format(extremes$Population[1], big.mark = ",")`) changed by $`r format(round(extremes$contract_change[1]), big.mark = ",")` per resident in `r extremes$year[1]`. Values like these can pull hard on the slope. Radford city has the largest change, so we fit the model twice: once on all data and once without Radford.
+
+### Train-Test split
+
+```{r}
+head(changes)
+nrow(changes)
+colnames(changes)
+set.seed(6101)
+
+y <- changes$growth_next_pct
+selected_cols <- c(
+  "FIPS", "year" , "CTYNAME",                   
+"Population"  , "contract_per_capita" ,  "older_pop_pts"     ,           
+"average_home_value" , "household_income",  "real_contract_per_capita",  
+"real_zhvi" , "contract_per_capita_prev"  , "older_pop_pts_prev"   ,        
+"household_income_prev" , "real_contract_per_capita_prev" ,"home_value_next"  ,        
+"real_zhvi_next" ,  "contract_change"  , "older_change",         
+"income_change_pct"  , "real_contract_change"  ,       
+"real_growth_next_pct" , "contract_change_k"  , "real_contract_change_k" ,      
+"year_f"
+)
+X <- changes[, intersect(selected_cols, colnames(changes))]
+# Check dimensions
+dim(X)
+length(y)
+
+train_index <- sample(nrow(changes), size = 0.8 * nrow(changes))
+
+X_train <- X[train_index, ]
+X_test <- X[-train_index, ]
+
+# Split target variable
+y_train <- y[train_index]
+y_test <- y[-train_index]
+
+dim(X_train)
+dim(X_test)
+
+colnames(X_train)
+```
+
+### Models using train test
+```{r}
+
+train_data <- data.frame(
+  X_train,
+  growth_next_pct = y_train
+)
+
+change_model_train <- lm(growth_next_pct ~ contract_change_k + older_change + year_f,
+                   data = train_data)
+
+summary(change_model_train)
+```
+### Evaluation on test data 
+```{r}
+# Predict on training dataset
+y_train_pred <- predict(change_model_train, newdata = train_data)
+
+# Actual and predicted values
+results_train <- data.frame(
+  Actual = y_train,
+  Predicted = y_train_pred,
+  Residuals = y_train - y_train_pred
+)
+
+head(results_train)
+
+# Mean Absolute Error
+MAE_train <- mean(abs(y_train - y_train_pred))
+
+# Mean Squared Error
+MSE_train <- mean((y_train - y_train_pred)^2)
+
+# Root Mean Squared Error
+RMSE_train <- sqrt(MSE_train)
+
+# R-squared
+SSE <- sum((y_train - y_train_pred)^2)
+SST <- sum((y_train - mean(y_train))^2)
+
+R2_train <- 1 - (SSE / SST)
+
+# Adjusted R-squared
+n <- length(y_train)
+p <- length(coef(change_model_train)) - 1
+
+Adjusted_R2_train <- 1 - (
+  (1 - R2_train) * (n - 1) / (n - p - 1)
+)
+
+# Display results
+cat("Training R-squared:", R2_train, "\n")
+cat("Training Adjusted R-squared:", Adjusted_R2_train, "\n")
+cat("Training MAE:", MAE_train, "\n")
+cat("Training MSE:", MSE_train, "\n")
+cat("Training RMSE:", RMSE_train, "\n")
+
+# Clustered-by-county results for the two predictors of interest
+clustered_rows <- function(model, label) {
+  vc <- vcovCL(model, cluster = ~ FIPS)
+  ct <- coeftest(model, vcov = vc)
+  ci <- coefci(model, vcov = vc)
+  keep <- c("contract_change_k", "older_change")
+  data.frame(
+    Model     = label,
+    Predictor = c("Contract change (per $1,000 per resident)",
+                  "Older-population change (per 1 pt)"),
+    Estimate  = ct[keep, "Estimate"],
+    Std_Error = ct[keep, "Std. Error"],
+    CI_Lower  = ci[keep, 1],
+    CI_Upper  = ci[keep, 2],
+    p_value   = format.pval(ct[keep, "Pr(>|t|)"], digits = 3),
+    row.names = NULL
+  )
+}
+
+change_table_train <- rbind(
+  clustered_rows(change_model_train,            "All data")
+)
+
+knitr::kable(change_table_train, digits = 3,
+             caption = "Effect on next-year home-value growth (percentage points), county-clustered 95% CIs")
+
+```
+### plotting train and predicted y
+```{r}
+plot(
+  y_train,
+  y_train_pred,
+  main = "Actual vs Predicted - Training Data",
+  xlab = "Actual Growth (%)",
+  ylab = "Predicted Growth (%)",
+  pch = 19,
+  col = "blue"
+)
+
+abline(
+  a = 0,
+  b = 1,
+  col = "red",
+  lwd = 2
+)
+```
 
 ### Models
 
