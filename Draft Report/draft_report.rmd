@@ -751,3 +751,63 @@ contr_fe   <- fe_table[fe_table$Model == "Year + county + clustering" & grepl("c
 ```
 
 With county added, the older-population association shrinks from `r round(older_main$Estimate, 2)` (p = `r format.pval(older_main$p_value, digits = 3)`) to `r round(older_fe$Estimate, 2)` (p = `r round(older_fe$p_value, 2)`). The association therefore comes from differences **between** counties: counties whose older-population share rose faster tended to see slower home-value growth throughout the period, rather than a county's growth slowing in the years its older share rose most. Contract changes remain unrelated to growth (estimate = `r round(contr_fe$Estimate, 3)`, p = `r round(contr_fe$p_value, 2)`).
+
+##Model Checking
+```{r}
+#| label: fig-residual-fitted
+#| fig.cap: "Residuals vs Fitted values"
+plot(change_model_real_fe, which = 1, sub.caption = "")
+```
+
+```{r}
+#|label: fig-normal-qq
+#|fig.cap: "Normal Q-Q plot of standardized residuals"
+plot(change_model_real_fe, which = 2, sub.caption = "")
+```
+
+```{r}
+#| label: scale-location
+#| fig.cap: "Scale-Location plot"
+plot(change_model_real_fe, which = 3, sub.caption = "")
+```
+
+
+```{r}
+#|label: residual-leverage
+#|fig.cap: "Residuals vs leverage with Cook's distance"
+plot(change_model_real_fe, which = 5, cook.levels = c(.05, 1, .5, 1),sub.caption = "")
+```
+
+##leverage and cook's distance on extreme points 
+
+```{r}
+h1 <- hatvalues(change_model_real_fe)[447]
+cd1 <- cooks.distance(change_model_real_fe)[447]
+
+cat("Leverage(447):", h1, "\n")
+cat("Cook's distance(447):", cd1, "\n")
+
+h2 <- hatvalues(change_model_real_fe)[481]
+cd2 <- cooks.distance(change_model_real_fe)[481]
+
+cat("Leverage(481):", h2, "\n")
+cat("Cook's distance(481):", cd2, "\n")
+
+h3 <- hatvalues(change_model_real_fe)[483]
+cd3 <- cooks.distance(change_model_real_fe)[483]
+
+cat("Leverage(483):", h3, "\n")
+cat("Cook's distance(483):", cd3, "\n")
+
+p <- length(coef(change_model_real_fe))-1
+n <- nobs(change_model_real_fe)
+lev_cutoff <- 2 * (p + 1) / n
+
+cat("number of predictors (p):", p, "\n")
+cat("Number of observations (n):", n, "\n")
+cat("Leverage cutoff:", lev_cutoff, "\n")
+```
+
+##interpretation
+
+
