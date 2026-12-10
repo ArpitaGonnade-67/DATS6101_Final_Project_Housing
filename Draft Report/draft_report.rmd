@@ -42,23 +42,9 @@ duplicates <- final_data[
   duplicated(final_data[c("FIPS", "year")], fromLast = TRUE),
 ]
 
-duplicates
 ```
 Our data do not have any duplicates (`r nrow(duplicates)`) among county-year combinations, all the rows are unique.
 
-```{r}
-length(unique(final_data$FIPS))
-
-length(unique(final_data$year))
-
-table(final_data$year)
-
-# Number of observations per county
-table(final_data$FIPS)
-
-length(final_data$FIPS)
-
-```
 There are `r length(unique(final_data$FIPS))` total counties including 38 independent cities, equivalent to `r length(unique(final_data$FIPS))` unique FIPS codes.
 
 Every county has the same number of annual observations.
@@ -88,21 +74,23 @@ summary_stats <- data.frame(
   Median = sapply(final_data[numeric_data], median, na.rm = TRUE),
   Max    = sapply(final_data[numeric_data], max, na.rm = TRUE),
   Min    = sapply(final_data[numeric_data], min, na.rm = TRUE),
-  Sum    = sapply(final_data[numeric_data], sum, na.rm = TRUE)
+  Sum    = sapply(final_data[numeric_data], sum, na.rm = TRUE),
+  variance = sapply(final_data[numeric_data], var, na.rm=TRUE),
+  std_dev = sapply(final_data[numeric_data], sd, na.rm=TRUE)
 )
 ```
 Below is the summary stats for all the numerical columns in the dataset
 `r kable(summary_stats, digits = 2)`
 
 Column-wise Interpretation: 
-1) older_pop_pct - The relatively close mean and median suggest that the distribution is reasonably balanced, although some counties have substantially higher proportions of older residents.
+1) older_pop_pct - The relatively close mean and median suggest that the distribution is reasonably balanced, although some counties have substantially higher proportions of older residents. Also, standard deviation indicates relatively moderate variation in the older population percentage.
 
-2) Population - The considerable difference between the mean and median suggests a right-skewed distribution, indicating that a small number of highly populated counties influence the overall average.
+2) Population - The considerable difference between the mean and median suggests a right-skewed distribution, indicating that a small number of highly populated counties influence the overall average. The standard deviation is considerably higher than the mean, indicating substantial variation in county population sizes.
 
 3) Contract_Total  - The substantial difference between the mean and median indicates an extremely right-skewed distribution, where a relatively small number of large contract values influence the overall average.
-The negative minimum also suggests that some observations may represent adjustments, cancellations, or negative contract amounts. These observations should be investigated before further analysis.
+The negative minimum also suggests that some observations may represent adjustments, cancellations, or negative contract amounts. These observations should be investigated before further analysis. The standard deviation of indicates substantial variability in government contract spending across counties.
 
-4) household_income - The mean being higher than the median suggests a right-skewed distribution, indicating that some counties have substantially higher household incomes than others. This variable may help explain differences in housing values and affordability across counties.
+4) household_income - The mean being higher than the median suggests a right-skewed distribution, indicating that some counties have substantially higher household incomes than others. This variable may help explain differences in housing values and affordability across counties. The standard deviation indicates noticeable variation in household income across counties.
 
 5) average_home_value - The mean being higher than the median suggests a right-skewed distribution, potentially driven by counties with significantly higher housing prices.This highlights considerable variation in housing affordability across counties.
 
@@ -142,7 +130,47 @@ ggplot(plot_hist_data, aes(x = Value)) +
 
 ```
 
+### Variance and Standard Deviation
+```{r}
 
+# Set plotting layout
+par(mfrow = c(3, 2), mar = c(4, 4, 3, 1))
+
+for (var in numeric_data) {
+
+  x <- na.omit(final_data[[var]])
+
+  # Calculate mean and standard deviation
+  mu <- mean(x)
+  sigma <- sd(x)
+
+  # Histogram
+  hist(x,
+       main = paste("Histogram of", var),
+       xlab = var,
+       col = "lightblue",
+       border = "white",
+       breaks = 30)
+
+  # Mean
+  abline(v = mu, col = "red", lwd = 2)
+
+  # Mean +/- 1 standard deviation
+  abline(v = mu + sigma, col = "darkgreen", lwd = 2, lty = 2)
+  abline(v = mu - sigma, col = "darkgreen", lwd = 2, lty = 2)
+
+  legend("topright",
+         legend = c("Mean", "Mean +/- 1 SD"),
+         col = c("red", "darkgreen"),
+         lty = c(1, 2),
+         lwd = 2,
+         cex = 0.65)
+}
+
+# Reset plotting layout
+par(mfrow = c(1, 1))
+
+```
 
 ### Check Skewness
 
@@ -358,7 +386,7 @@ income_comparison <- income_comparison[
   order(income_comparison$FIPS),
 ]
 
-head(income_comparison, 15)
+#head(income_comparison, 15)
 ```
 
 ### Imputations
@@ -493,6 +521,7 @@ head(changes)
 nrow(changes)
 colnames(changes)
 set.seed(6101)
+unique(changes["year_f"])
 
 y <- changes$growth_next_pct
 selected_cols <- c(
@@ -510,32 +539,35 @@ X <- changes[, intersect(selected_cols, colnames(changes))]
 # Check dimensions
 dim(X)
 length(y)
+# Training data: All years except 2024
+train_data <- changes[changes$year_f != 2024, ]
 
-train_index <- sample(nrow(changes), size = 0.8 * nrow(changes))
+# Testing data: Only 2024
+test_data <- changes[changes$year_f == 2024, ]
 
-X_train <- X[train_index, ]
-X_test <- X[-train_index, ]
+# Separate independent variables (X) and dependent variable (y)
 
-# Split target variable
-y_train <- y[train_index]
-y_test <- y[-train_index]
+X_train <- train_data[, !names(train_data) %in% "growth_next_pct"]
+X_test  <- test_data[, !names(test_data) %in% "growth_next_pct"]
+
+y_train <- train_data$growth_next_pct
+y_test  <- test_data$growth_next_pct
 
 dim(X_train)
 dim(X_test)
 
-colnames(X_train)
 ```
 
 ### Models using train test
 ```{r}
 
-train_data <- data.frame(
+model_train_data <- data.frame(
   X_train,
   growth_next_pct = y_train
 )
 
 change_model_train <- lm(growth_next_pct ~ contract_change_k + older_change + year_f,
-                   data = train_data)
+                   data = model_train_data)
 
 summary(change_model_train)
 ```
