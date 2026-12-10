@@ -11,9 +11,23 @@ Step 1: This step includes loading data and checking summary stats
 ```{r}
 final_data <- read.csv("real_final_project_dataset.csv")
 
+final_data$price_index <- ave(
+  ifelse(final_data$Year == 2020, 1, 1 + final_data$Inflation_rate / 100),
+  final_data$FIPS,
+  FUN = cumprod
+)
+
+# Adding real household income in 2020 dollars (other real rates were previously calculated)
+
+final_data$real_hous_income <- final_data$hous_income / final_data$price_index
+
+final_data
+
 #renaming column names
 colnames(final_data)[colnames(final_data) == "hous_income"] <- "household_income"
 colnames(final_data)[colnames(final_data) == "Yearly_average_zhvi"] <- "average_home_value"
+names(final_data)[names(final_data) == "real_hous_income"] <- "real_household_income"
+names(final_data)[names(final_data) == "real_zhvi"] <- "real_average_home_value"
 
 # Summary statistics
 summary <- summary(final_data)
@@ -800,7 +814,22 @@ plot(change_model_real_fe, which = 2, sub.caption = "")
 ```{r}
 #| label: scale-location
 #| fig.cap: "Scale-Location plot"
-plot(change_model_real_fe, which = 3, sub.caption = "")
+log_change <- lm(log(real_growth_next_pct) ~ real_contract_change_k + older_change +
+                             income_change_pct + year_f + factor(FIPS),
+                           data = changes)
+
+only1 <- lm(real_growth_next_pct ~ real_contract_change_k,
+                           data = changes)
+plot(only1, which = 3, labels.id = changes$CTYNAME, sub.caption = "")
+only2 <- lm(real_growth_next_pct ~ real_contract_change_k + older_change, data = changes)
+
+only3 <-  lm(real_growth_next_pct ~ real_contract_change_k + older_change +
+                             income_change_pct , data = changes)
+plot(only3, which = 3, labels.id = changes$CTYNAME, sub.caption = "")
+plot(only2, which = 3, labels.id = changes$CTYNAME, sub.caption = "")
+only4 <- lm(real_growth_next_pct ~ real_contract_change_k + older_change +
+                             income_change_pct + year_f, data = changes)
+plot(only4, which = 3, labels.id = changes$CTYNAME, sub.caption = "")
 ```
 
 
