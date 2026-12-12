@@ -5,11 +5,20 @@ library(knitr)
 library(ggplot2)
 library(tidyr)
 library(corrplot)
+library(bookdown)
 ```
 
 Step 1: This step includes loading data and checking summary stats
 ```{r}
 final_data <- read.csv("real_final_project_dataset.csv")
+
+#Adjust year column to align with other codes
+
+names(final_data)[names(final_data) == "Year"] <- "year"
+
+#Runs in row order, need to make sure each county's years are in order
+
+final_data <- final_data[order(final_data$FIPS, final_data$year), ]
 
 final_data$price_index <- ave(
   ifelse(final_data$Year == 2020, 1, 1 + final_data$Inflation_rate / 100),
@@ -21,7 +30,6 @@ final_data$price_index <- ave(
 
 final_data$real_hous_income <- final_data$hous_income / final_data$price_index
 
-final_data
 
 #renaming column names
 colnames(final_data)[colnames(final_data) == "hous_income"] <- "household_income"
@@ -676,7 +684,7 @@ abline(
 )
 ```
 
-### Models
+## Models
 
 ```{r}
 change_model <- lm(growth_next_pct ~ contract_change_k + older_change + year_f,
@@ -798,26 +806,47 @@ contr_fe   <- fe_table[fe_table$Model == "Year + county + clustering" & grepl("c
 
 With county added, the older-population association shrinks from `r round(older_main$Estimate, 2)` (p = `r format.pval(older_main$p_value, digits = 3)`) to `r round(older_fe$Estimate, 2)` (p = `r round(older_fe$p_value, 2)`). The association therefore comes from differences **between** counties: counties whose older-population share rose faster tended to see slower home-value growth throughout the period, rather than a county's growth slowing in the years its older share rose most. Contract changes remain unrelated to growth (estimate = `r round(contr_fe$Estimate, 3)`, p = `r round(contr_fe$p_value, 2)`).
 
-##Model Checking
+## Model Checking
+
+This section of the report touches base on the 4 linear assumptions that need to be checked against our model: linearity, normally distributed residuals, constant variance (homoscedasticity), and independence. We checked the first three with diagnostic plots. Independence cannot be checked with these plots. However, although our initial data observations are not independent since each year effects the next, we used county clustered standard errors to account for this.
+
+### Residuals vs Fitted Values
+
 ```{r}
-#| label: fig-residual-fitted
+#| label: residual-fitted
 #| fig.cap: "Residuals vs Fitted values"
 plot(change_model_real_fe, which = 1, sub.caption = "")
 ```
 
+As shown in Figure \@ref(fig:residual-fitted), most residuals are scattered randomly around zero, with the trend line staying close to zero and slightly bending at high and low fitted values. This suggest that the linearity assumption is met. 
+
+### Normal Q-Q Plot
+
 ```{r}
-#|label: fig-normal-qq
-#|fig.cap: "Normal Q-Q plot of standardized residuals"
+#| label: normal-qq
+#| fig.cap: "Normal Q-Q plot of standardized residuals"
 plot(change_model_real_fe, which = 2, sub.caption = "")
 ```
+
+As shown in Figure \@ref(fig:normal-qq), most residuals fall along the reference line. There is however some deviation in the upper and lower tail. We can conclude then that the residuals are approximately normal. Since we have 532 observations, even a slight deviation and departure from normality has little effect on our estimates.
+
+### Scale Location
 
 ```{r}
 #| label: scale-location
 #| fig.cap: "Scale-Location plot"
-log_change <- lm(log(real_growth_next_pct) ~ real_contract_change_k + older_change +
-                             income_change_pct + year_f + factor(FIPS),
-                           data = changes)
+plot(change_model_real_fe, which = 3, sub.caption = "")
+```
 
+As shown in Figure \@ref(fig:scale-location), the red trends line dips slightly in the middle of the fitted values and then continues to rise toward the higher fitted value end. This indicates that the spread of the residuals increase for county-years with higher predicted home value growth, showing slight heteroscedasticity. This indicates our constant variance assumption is not met. However, we can still report our findings with this model because we used county clustered standard errors and since this only affects the standard error the clustering corrects for it.
+
+### Exploratory Scale Location Plots
+
+In order to see where the unequal variance comes from, we plotted the scale-location plot for the model as each predictors were added. 
+
+```{r}
+#| label: scale-location-expl
+#| fig.cap: "Scale-Location plot Exploratory Results"
 only1 <- lm(real_growth_next_pct ~ real_contract_change_k,
                            data = changes)
 plot(only1, which = 3, labels.id = changes$CTYNAME, sub.caption = "")
@@ -827,21 +856,25 @@ only3 <-  lm(real_growth_next_pct ~ real_contract_change_k + older_change +
                              income_change_pct , data = changes)
 plot(only3, which = 3, labels.id = changes$CTYNAME, sub.caption = "")
 plot(only2, which = 3, labels.id = changes$CTYNAME, sub.caption = "")
-only4 <- lm(real_growth_next_pct ~ real_contract_change_k + older_change +
-                             income_change_pct + year_f, data = changes)
-plot(only4, which = 3, labels.id = changes$CTYNAME, sub.caption = "")
 ```
 
+According to the Figures \@ref(fig:scale-location-expl-1),\@ref(fig:scale-location-expl-2), and \@ref(fig:scale-location-expl-3), aside from the first plot, the other models without factoring counties show a roughly constant variance. The rising spread appears only after the county predictor is added. The unequal spread then is most likely reflected from the differences in how much growth varies from year to year within counties. However, we are still reporting the scale-location plot that includes every predictor as our final report since the county clustered standard errors fixes our unequal spread.
+
+### Residuals vs Leverage
 
 ```{r}
-#|label: residual-leverage
-#|fig.cap: "Residuals vs leverage with Cook's distance"
+#| label: residual-leverage
+#| fig.cap: "Residuals vs leverage with Cook's distance"
 plot(change_model_real_fe, which = 5, cook.levels = c(.05, 1, .5, 1),sub.caption = "")
 ```
 
-##leverage and cook's distance on extreme points 
+Figure \@ref(fig:residual-leverage) flags observations 447, 481, and 483 as outliars along the x axis. Our observations show Petersburg City values in 2021 and 2023, as well as Hopewell City values in 2023 as the unusually high leverage points. Leverage measures how unusual a county-year predictor values are compared with that county's other years. These points have the potential to pull the estimates toward them, but a leverage cutoff and cook's distance needs to be determined to measure their influence. 
+
+### Leverage and cook's distance on extreme points 
 
 ```{r}
+#| label: leverage-table
+# Values used in the text
 h1 <- hatvalues(change_model_real_fe)[447]
 cd1 <- cooks.distance(change_model_real_fe)[447]
 
@@ -867,8 +900,23 @@ lev_cutoff <- 2 * (p + 1) / n
 cat("number of predictors (p):", p, "\n")
 cat("Number of observations (n):", n, "\n")
 cat("Leverage cutoff:", lev_cutoff, "\n")
+
+#Table of the leverage points and their cook's distance
+rows <- c(447, 481, 483)
+extreme_table <- data.frame(
+  Row       = rows,
+  County    = changes$CTYNAME[rows],
+  Year      = changes$year[rows],
+  Leverage  = c(h1, h2, h3),
+  Cooks_D   = c(cd1, cd2, cd3),
+  row.names = NULL
+)
+
+knitr::kable(extreme_table, digits = 3,
+             col.names = c("Row", "County", "Year", "Leverage", "Cook's distance"),
+             caption = paste0("Extreme observations"))
 ```
 
-##interpretation
+As shown in Table \@ref(tab:leverage-table), observation 447,481,and 483 have a leverage value of `r h1`, `r h2`, and `r h3`. Since the leverage cutoff value is `r lev_cutoff`, we can conclude that all leverage values are below that cutoff level. Their cook's distance values are `r cd1`, `r cd2`, and `r cd3`. As seen within these calculations and in their corresponding plot, all are well below 0.5. These results indicate that although these points are unusual they are not influential and therefore do not need to be removed. 
 
 
