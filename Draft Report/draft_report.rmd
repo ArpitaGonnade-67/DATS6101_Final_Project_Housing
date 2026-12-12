@@ -59,6 +59,19 @@ duplicates <- final_data[
   duplicated(final_data[c("FIPS", "year")], fromLast = TRUE),
 ]
 
+# Check number of observations per county
+observations_per_county <- as.data.frame(
+  table(final_data$FIPS)
+)
+
+observations_per_county
+
+# Total observations for each year
+yearly_observations <- as.data.frame(
+  table(final_data$year)
+)
+yearly_observations
+
 ```
 Our data do not have any duplicates (`r nrow(duplicates)`) among county-year combinations, all the rows are unique.
 
@@ -596,21 +609,27 @@ X_test  <- test_data[, !names(test_data) %in% "growth_next_pct"]
 y_train <- train_data$growth_next_pct
 y_test  <- test_data$growth_next_pct
 
+dim(train_data)
 dim(X_train)
 dim(X_test)
+
+colnames(X_train)
+colnames(y_train)
 ```
 
 ### Models using train test
 
-## Model with one feature
+## Model with one feature - contract_change_k
 ```{r}
 model_train_data <- data.frame(X_train, growth_next_pct = y_train)
+```
 
 # Model 1: next-year home-value growth (%) ~ change in contract $ per resident ($1,000s)
+```{r}
 model1 <- lm(growth_next_pct ~ contract_change_k, data = model_train_data)
 summary(model1)
 ```
-## evaluate one feature model
+## evaluate one feature model - 
 ```{r}
 # Predict on training dataset
 y_train_pred1 <- predict(model1, newdata = train_data)
@@ -709,119 +728,274 @@ ggplot(train_data,
 
 ```
 
-
-
-
-
-
-
-Look till here
 #######-----------------------------------------------------------------------------------------------------------#######
 
-
+### Function for model building and evaluation
 
 ```{r}
 
-model_train_data <- data.frame(
-  X_train,
-  growth_next_pct = y_train
-)
+build_lm_model <- function(X_train, X_test,
+                           y_train, y_test,
+                           features) {
 
-change_model_train <- lm(growth_next_pct ~ contract_change_k + older_change,
-                   data = model_train_data)
+  # 1. Select features
+  train_features <- X_train[, features, drop = FALSE]
+  test_features  <- X_test[, features, drop = FALSE]
 
-summary(change_model_train)
-```
-### Evaluation on test data 
-```{r}
-# Predict on training dataset
-y_train_pred <- predict(change_model_train, newdata = train_data)
+  # 2. Create training dataframe
+  train_model_data <- data.frame(
+    target = y_train,
+    train_features
+  )
 
-# Actual and predicted values
-results_train <- data.frame(
-  Actual = y_train,
-  Predicted = y_train_pred,
-  Residuals = y_train - y_train_pred
-)
+  # 3. Create test dataframe
+  test_model_data <- data.frame(
+    test_features
+  )
 
-head(results_train)
+  # 4. Build Linear Regression Model
+  model <- lm(
+    target ~ .,
+    data = train_model_data
+  )
 
-# Mean Absolute Error
-MAE_train <- mean(abs(y_train - y_train_pred))
+  # 5. Generate Predictions
+  predictions <- predict(
+    model,
+    newdata = test_model_data
+  )
 
-# Mean Squared Error
-MSE_train <- mean((y_train - y_train_pred)^2)
+  # 6. Evaluation Metrics
+  MAE <- mean(abs(y_test - predictions))
 
-# Root Mean Squared Error
-RMSE_train <- sqrt(MSE_train)
+  MSE <- mean((y_test - predictions)^2)
 
-# R-squared
-SSE <- sum((y_train - y_train_pred)^2)
-SST <- sum((y_train - mean(y_train))^2)
+  RMSE <- sqrt(MSE)
 
-R2_train <- 1 - (SSE / SST)
+  R_squared <- 1 -
+    sum((y_test - predictions)^2) /
+    sum((y_test - mean(y_test))^2)
 
-# Adjusted R-squared
-n <- length(y_train)
-p <- length(coef(change_model_train)) - 1
+  # 7. Actual vs Predicted Results
+  results <- data.frame(
+    Actual = y_test,
+    Predicted = as.numeric(predictions),
+    Residual = y_test - predictions
+  )
 
-Adjusted_R2_train <- 1 - (
-  (1 - R2_train) * (n - 1) / (n - p - 1)
-)
+  # 8. Model Evaluation Summary
+  metrics <- data.frame(
+    Features = paste(features, collapse = " + "),
+    Number_of_Features = length(features),
+    MAE = MAE,
+    MSE = MSE,
+    RMSE = RMSE,
+    R_squared = R_squared,
+    Adjusted_R_squared = summary(model)$adj.r.squared
+  )
+  
+  # 9. Coefficient Estimates and Statistical Significance
+  model_summary <- summary(model)
 
-# Display results
-cat("Training R-squared:", R2_train, "\n")
-cat("Training Adjusted R-squared:", Adjusted_R2_train, "\n")
-cat("Training MAE:", MAE_train, "\n")
-cat("Training MSE:", MSE_train, "\n")
-cat("Training RMSE:", RMSE_train, "\n")
+  coefficients <- model_summary$coefficients
 
-# Clustered-by-county results for the two predictors of interest
-clustered_rows <- function(model, label) {
-  vc <- vcovCL(model, cluster = ~ FIPS)
-  ct <- coeftest(model, vcov = vc)
-  ci <- coefci(model, vcov = vc)
-  keep <- c("contract_change_k", "older_change")
-  data.frame(
-    Model     = label,
-    Predictor = c("Contract change (per $1,000 per resident)",
-                  "Older-population change (per 1 pt)"),
-    Estimate  = ct[keep, "Estimate"],
-    Std_Error = ct[keep, "Std. Error"],
-    CI_Lower  = ci[keep, 1],
-    CI_Upper  = ci[keep, 2],
-    p_value   = format.pval(ct[keep, "Pr(>|t|)"], digits = 3),
+  confidence_intervals <- confint(model, level = 0.95)
+
+  coefficient_results <- data.frame(
+    Feature = rownames(coefficients),
+    Estimate = coefficients[, "Estimate"],
+    Std_Error = coefficients[, "Std. Error"],
+    CI_Lower = confidence_intervals[, 1],
+    CI_Upper = confidence_intervals[, 2],
+    p_value = coefficients[, "Pr(>|t|)"],
     row.names = NULL
+  )
+  
+  # 10. Actual vs Predicted Plot
+  plot(
+    y_test,
+    predictions,
+    main = paste(
+      "Actual vs Predicted -",
+      length(features), "Feature Model"
+    ),
+    xlab = "Actual Growth (%)",
+    ylab = "Predicted Growth (%)",
+    pch = 19,
+    col = "steelblue"
+  )
+
+  # 45-degree reference line
+  abline(
+    a = 0,
+    b = 1,
+    col = "red",
+    lwd = 2
+  )
+
+  legend(
+    "topleft",
+    legend = c("Predictions", "Ideal Prediction Line"),
+    col = c("steelblue", "red"),
+    pch = c(19, NA),
+    lty = c(NA, 1),
+    bty = "n"
+  )
+
+
+
+  # 11. Return Results
+  return(list(
+    model = model,
+    model_summary = model_summary,
+    coefficients = coefficient_results,
+    predictions = predictions,
+    results = results,
+    metrics = metrics
+  ))
+}
+
+```
+
+
+```{r}
+model_1 <- build_lm_model(
+  X_train, X_test,
+  y_train, y_test,
+  features = c("contract_change_k")
+)
+model_2 <- build_lm_model(
+  X_train, X_test,
+  y_train, y_test,
+  features = c(
+    "contract_change_k",
+    "older_change"
+  )
+)
+model_3 <- build_lm_model(
+  X_train, X_test,
+  y_train, y_test,
+  features = c(
+    "contract_change_k",
+    "older_change",
+    "income_change_pct"
+  )
+)
+model_4 <- build_lm_model(
+  X_train, X_test,
+  y_train, y_test,
+  features = c(
+    "contract_change_k",
+    "older_change",
+    "income_change_pct",
+    "FIPS"
+  )
+)
+
+```
+
+```{r}
+model_comparison <- rbind(
+  model_1$metrics,
+  model_2$metrics,
+  model_3$metrics,
+  model_4$metrics
+)
+
+print(model_comparison)
+```
+
+```{r}
+model_coefficients <- rbind(
+  model_1$coefficients,
+  model_2$coefficients,
+  model_3$coefficients,
+  model_4$coefficients
+)
+
+model_coefficients
+```
+```{r}
+barplot(
+  model_comparison$RMSE,
+  names.arg = paste0(
+    "Model ",
+    model_comparison$Number_of_Features
+  ),
+  main = "Linear Regression: Model Performance",
+  xlab = "Number of Features",
+  ylab = "RMSE",
+  col = "steelblue"
+)
+```
+
+```{r}
+
+
+plot_regression_models <- function(y_test, ...) {
+
+  # Store predictions from all models
+  model_predictions <- list(...)
+
+  # Colors for models
+  model_colors <- c("blue", "red", "darkgreen", "purple")
+
+  # Observation index
+  x <- seq_along(y_test)
+
+  # Plot actual test values
+  plot(
+    x, y_test,
+    type = "p",
+    pch = 16,
+    col = "black",
+    xlab = "Test Observation Index",
+    ylab = "Housing Growth (%)",
+    main = "Actual vs Fitted Values - Linear Regression Models"
+  )
+
+  # Add regression prediction lines
+  for (i in seq_along(model_predictions)) {
+
+    lines(
+      x,
+      model_predictions[[i]],
+      type = "l",
+      col = model_colors[i],
+      lwd = 2
+    )
+  }
+
+  # Add legend
+  legend(
+    "topright",
+    legend = c(
+      "Actual Values",
+      names(model_predictions)
+    ),
+    col = c("black", model_colors[seq_along(model_predictions)]),
+    pch = c(16, rep(NA, length(model_predictions))),
+    lty = c(NA, rep(1, length(model_predictions))),
+    lwd = c(NA, rep(2, length(model_predictions))),
+    bty = "n"
   )
 }
 
-change_table_train <- rbind(
-  clustered_rows(change_model_train,            "All data")
-)
-
-knitr::kable(change_table_train, digits = 3,
-             caption = "Effect on next-year home-value growth (percentage points), county-clustered 95% CIs")
 
 ```
-### plotting train and predicted y
+
 ```{r}
-plot(
-  y_train,
-  y_train_pred,
-  main = "Actual vs Predicted - Training Data",
-  xlab = "Actual Growth (%)",
-  ylab = "Predicted Growth (%)",
-  pch = 19,
-  col = "blue"
-)
-
-abline(
-  a = 0,
-  b = 1,
-  col = "red",
-  lwd = 2
+plot_regression_models(
+  y_test,
+  "Model 1" = model_1$predictions,
+  "Model 2" = model_2$predictions,
+  "Model 3" = model_3$predictions,
+  "Model 4" = model_4$predictions
 )
 ```
+
+
+
 
 ### Models
 
