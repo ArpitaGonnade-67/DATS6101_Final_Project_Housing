@@ -24,7 +24,7 @@ final_data$price_index <- ave(
 
 final_data$real_hous_income <- final_data$hous_income / final_data$price_index
 
-final_data
+head(final_data)
 
 #renaming column names
 colnames(final_data)[colnames(final_data) == "hous_income"] <- "household_income"
@@ -403,7 +403,7 @@ income_comparison <- income_comparison[
   order(income_comparison$FIPS),
 ]
 
-#head(income_comparison, 15)
+head(income_comparison, 15)
 ```
 
 ### Imputations
@@ -559,16 +559,16 @@ Half of all county-years change by less than $`r round(max(abs(quantile(changes$
 ### Train-Test split
 
 ```{r}
-head(changes)
-nrow(changes)
+#head(changes)
+#nrow(changes)
 colnames(changes)
 set.seed(6101)
 unique(changes$year)
 
-y <- changes$growth_next_pct
+#y <- changes$growth_next_pct
 selected_cols <- c(
   "FIPS", "year" , "CTYNAME",                   
-"Population"  , "contract_per_capita" ,  "older_pop_pts"     ,           
+"Population"  , "contract_per_capita" ,  "older_pop_pts"     ,  
 "average_home_value" , "household_income",  "real_contract_per_capita",  
 "real_average_home_value" , "contract_per_capita_prev"  , "older_pop_pts_prev"   ,        
 "household_income_prev" , "real_contract_per_capita_prev" ,"home_value_next"  ,        
@@ -576,16 +576,18 @@ selected_cols <- c(
 "income_change_pct"  , "real_contract_change"  ,       
 "real_growth_next_pct" , "contract_change_k"  , "real_contract_change_k"
 )
-X <- changes[, intersect(selected_cols, colnames(changes))]
+#X <- changes[, intersect(selected_cols, colnames(changes))]
 # Check dimensions
-dim(X)
-length(y)
+#dim(X)
+#length(y)
 # Training data: All years except 2024
 train_data <- changes[changes$year != 2024, ]
-
+head(train_data)
 # Testing data: Only 2024
 test_data <- changes[changes$year == 2024, ]
-
+# Verify years
+table(train_data$year)
+table(test_data$year)
 # Separate independent variables (X) and dependent variable (y)
 
 X_train <- train_data[, !names(train_data) %in% "growth_next_pct"]
@@ -596,10 +598,128 @@ y_test  <- test_data$growth_next_pct
 
 dim(X_train)
 dim(X_test)
-
 ```
 
 ### Models using train test
+
+## Model with one feature
+```{r}
+model_train_data <- data.frame(X_train, growth_next_pct = y_train)
+
+# Model 1: next-year home-value growth (%) ~ change in contract $ per resident ($1,000s)
+model1 <- lm(growth_next_pct ~ contract_change_k, data = model_train_data)
+summary(model1)
+```
+## evaluate one feature model
+```{r}
+# Predict on training dataset
+y_train_pred1 <- predict(model1, newdata = train_data)
+
+#Prediction on test dataset
+y_test_pred1 <- predict(model1, newdata = test_data)
+
+# Training results
+results_train <- data.frame(
+  Actual = y_train,
+  Predicted = y_train_pred1,
+  Residuals = y_train - y_train_pred1
+)
+
+# Testing results
+results_test <- data.frame(
+  Actual = y_test,
+  Predicted = y_test_pred1,
+  Residuals = y_test - y_test_pred1
+)
+
+# View results
+head(results_train)
+head(results_test)
+
+eval_metrics <- function(actual, pred) {
+  data.frame(
+    MAE  = mean(abs(actual - pred)),
+    MSE  = mean((actual - pred)^2),
+    RMSE = sqrt(mean((actual - pred)^2)),
+    # R2 relative to the TRAIN mean (a "predict the average" baseline)
+    R2   = 1 - sum((actual - pred)^2) / sum((actual - mean(actual))^2)
+  )
+}
+
+
+# Training evaluation
+train_metrics1 <- eval_metrics(
+  y_train,
+  y_train_pred1
+)
+# Testing evaluation
+test_metrics1 <- eval_metrics(
+  y_test,
+  y_test_pred1
+)
+
+# Combine results
+evaluation_results1 <- rbind(
+  cbind(Dataset = "Training", train_metrics1),
+  cbind(Dataset = "Testing", test_metrics1)
+)
+
+# Display evaluation
+knitr::kable(
+  evaluation_results1,
+  digits = 4,
+  caption = "Model 1: Linear Regression Evaluation"
+)
+
+```
+
+### Plotting regressor line
+## Plot 1: Training data with regression line
+```{r}
+
+library(ggplot2)
+
+ggplot(train_data,
+       aes(x = contract_change_k,
+           y = growth_next_pct)) +
+
+  # Actual observations
+  geom_point(
+    color = "steelblue",
+    alpha = 0.6,
+    size = 2
+  ) +
+
+  # Regression line
+  geom_abline(
+    intercept = coef(model1)[1],
+    slope = coef(model1)[2],
+    color = "red",
+    linewidth = 1.2
+  ) +
+
+  labs(
+    title = "Model 1: Linear Regression Fit (Training Data)",
+    subtitle = "Actual home-value growth and fitted regression line",
+    x = "Change in Contract Spending ($1,000 per resident)",
+    y = "Next-Year Home-Value Growth (%)"
+  ) +
+
+  theme_minimal()
+
+```
+
+
+
+
+
+
+
+Look till here
+#######-----------------------------------------------------------------------------------------------------------#######
+
+
+
 ```{r}
 
 model_train_data <- data.frame(
