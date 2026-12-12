@@ -18,10 +18,11 @@ names(final_data)[names(final_data) == "Year"] <- "year"
 
 #Runs in row order, need to make sure each county's years are in order
 
+# cumprod runs in row order, so make sure each county's years are in order
 final_data <- final_data[order(final_data$FIPS, final_data$year), ]
 
 final_data$price_index <- ave(
-  ifelse(final_data$Year == 2020, 1, 1 + final_data$Inflation_rate / 100),
+  ifelse(final_data$year == 2020, 1, 1 + final_data$Inflation_rate / 100),
   final_data$FIPS,
   FUN = cumprod
 )
@@ -30,6 +31,7 @@ final_data$price_index <- ave(
 
 final_data$real_hous_income <- final_data$hous_income / final_data$price_index
 
+head(final_data)
 
 #renaming column names
 colnames(final_data)[colnames(final_data) == "hous_income"] <- "household_income"
@@ -63,6 +65,19 @@ duplicates <- final_data[
   duplicated(final_data[c("FIPS", "year")]) |
   duplicated(final_data[c("FIPS", "year")], fromLast = TRUE),
 ]
+
+# Check number of observations per county
+observations_per_county <- as.data.frame(
+  table(final_data$FIPS)
+)
+
+observations_per_county
+
+# Total observations for each year
+yearly_observations <- as.data.frame(
+  table(final_data$year)
+)
+yearly_observations
 
 ```
 Our data do not have any duplicates (`r nrow(duplicates)`) among county-year combinations, all the rows are unique.
@@ -408,30 +423,54 @@ income_comparison <- income_comparison[
   order(income_comparison$FIPS),
 ]
 
-#head(income_comparison, 15)
+head(income_comparison, 15)
 ```
 
 ### Imputations
+
+2025 household income is not yet published for `r sum(is.na(final_data$household_income) & final_data$year == 2025)` of the `r length(unique(final_data$FIPS))` counties; counties that already have a 2025 value keep it. We impute the missing values using **only the training years**, so the known 2024 value (our test year) is never used. For each county, we take its real (2020-dollar) income in 2023 and project it two years ahead at that county's average real income growth over 2021–2023:
+
+$$\text{income}_{2025} = \text{income}_{2023} \times \left(1 + \bar{g}\right)^2$$
+
+where $\bar{g}$ is the county's average yearly real income growth from 2020→21, 2021→22 and 2022→23. The nominal 2025 value is then converted back from 2020 dollars using the 2025 price index.
 
 ```{r}
 # Sort data by FIPS and year
 final_data <- final_data[order(final_data$FIPS, final_data$year), ]
 
-# Impute missing household_income using the previous year's value
-for (i in 2:nrow(final_data)) {
+# Year-to-year real income growth (%) within each county
+real_income_growth_pct <- ave(final_data$real_household_income, final_data$FIPS,
+                              FUN = function(x) c(NA, 100 * (x[-1] / x[-length(x)] - 1)))
 
-  if (final_data$FIPS[i] == final_data$FIPS[i - 1] &&
-      is.na(final_data$household_income[i])) {
+# Each county's average growth over the training years only (2021-2023)
+train_years <- final_data$year %in% 2021:2023
+avg_real_income_growth <- tapply(real_income_growth_pct[train_years],
+                                 final_data$FIPS[train_years], mean)
 
-    final_data$household_income[i] <-
-      final_data$household_income[i - 1]
-  }
-}
+# Each county's 2023 real income (last training year)
+is_2023 <- final_data$year == 2023
+real_income_2023 <- setNames(final_data$real_household_income[is_2023],
+                             final_data$FIPS[is_2023])
+
+# Project 2025 for the missing rows
+missing_2025 <- final_data$year == 2025 & is.na(final_data$real_household_income)
+fips_2025    <- as.character(final_data$FIPS[missing_2025])
+
+final_data$real_household_income[missing_2025] <-
+  real_income_2023[fips_2025] * (1 + avg_real_income_growth[fips_2025] / 100)^2
+
+# Nominal 2025 income: convert from 2020 dollars back to 2025 dollars
+final_data$household_income[missing_2025] <-
+  final_data$real_household_income[missing_2025] * final_data$price_index[missing_2025]
+
+head(final_data[final_data$year == 2025,
+                c("CTYNAME", "year", "household_income", "real_household_income")])
 ```
 
 ```{r}
 # Check remaining missing values
 sum(is.na(final_data$household_income))
+sum(is.na(final_data$real_household_income))
 
 # Check missing values by year
 aggregate(
@@ -439,13 +478,12 @@ aggregate(
   data = final_data,
   FUN = sum
 )
+
+# Largest projected average growth rates (small places can swing a lot)
+head(sort(avg_real_income_growth, decreasing = TRUE))
 ```
 
-To fill in missing household_income values we have imputed the household_income for the same county's household income from the previous year. This is based on an assumption that the incomes didn't change very much. 
-
-Reason for imputation: Recent year (2025) data is unavailable (will be updated by the authorities later)
-
-
+Reason for imputation: 2025 household income data is not yet available for most counties (it will be published later). Because each county's growth rate rests on only three years, small jurisdictions with volatile income estimates (for example, Lexington city) can receive projections well above their recent values.
 
 
 ### Export dataset for linear regression
@@ -460,7 +498,6 @@ data <- final_data
 data$older_pop_pts <- data$older_pop_pct * 100
 
 data$FIPS_f <- factor(data$FIPS)
-data$year_f <- factor(data$year)   # 2020 is the reference year
 ```
 ## Do changes in contract spending come before faster home-value growth?
 
@@ -470,7 +507,7 @@ The models above compare counties at the same point in time. To ask about change
 - **Change in older-population share** (percentage points) from year *t*−1 to *t*
 - **Home-value growth** (percent) from year *t* to *t*+1, the following year
 
-Working in changes removes anything fixed about a county (for example, Northern Virginia's consistently higher prices), because a county's stable level cancels out when one year is subtracted from the next. We also include **year as a categorical predictor**, because the 2021–22 housing boom raised growth in every county at once. Standard errors are **clustered by county**, since each county appears in up to four rows.
+Working in changes removes anything fixed about a county (for example, Northern Virginia's consistently higher prices), because a county's stable level cancels out when one year is subtracted from the next. Standard errors are **clustered by county**, since each county appears in up to four rows.
 
 ### Building the change variables
 
@@ -480,13 +517,15 @@ library(lmtest)    # coeftest() / coefci() with clustered errors
 
 # Previous year's values, shifted forward one year so they line up with year t
 prev_year <- data[, c("FIPS", "year", "contract_per_capita", "older_pop_pts",
-                      "household_income", "real_contract_per_capita")]
+                      "household_income", "real_contract_per_capita",
+                      "real_household_income")]
 prev_year$year <- prev_year$year + 1
-names(prev_year)[3:6] <- c("contract_per_capita_prev", "older_pop_pts_prev",
-                           "household_income_prev", "real_contract_per_capita_prev")
+names(prev_year)[3:7] <- c("contract_per_capita_prev", "older_pop_pts_prev",
+                           "household_income_prev", "real_contract_per_capita_prev",
+                           "real_household_income_prev")
 
 # Next year's home value, shifted back one year so it lines up with year t
-next_year <- data[, c("FIPS", "year", "average_home_value", "real_zhvi")]
+next_year <- data[, c("FIPS", "year", "average_home_value", "real_average_home_value")]
 next_year$year <- next_year$year - 1
 names(next_year)[3:4] <- c("home_value_next", "real_zhvi_next")
 
@@ -494,7 +533,8 @@ names(next_year)[3:4] <- c("home_value_next", "real_zhvi_next")
 changes <- merge(merge(data[, c("FIPS", "CTYNAME", "year", "Population",
                                 "contract_per_capita", "older_pop_pts",
                                 "average_home_value", "household_income",
-                                "real_contract_per_capita", "real_zhvi")],
+                                "real_contract_per_capita", "real_average_home_value",
+                                "real_household_income")],
                        prev_year, by = c("FIPS", "year")),
                  next_year, by = c("FIPS", "year"))
 
@@ -503,15 +543,15 @@ changes$older_change      <- changes$older_pop_pts - changes$older_pop_pts_prev
 changes$income_change_pct <- 100 * (changes$household_income / changes$household_income_prev - 1)
 changes$growth_next_pct   <- 100 * (changes$home_value_next / changes$average_home_value - 1)
 
-# Same contract change and home-value growth, measured in inflation-adjusted (2020) dollars
-changes$real_contract_change  <- changes$real_contract_per_capita - changes$real_contract_per_capita_prev
-changes$real_growth_next_pct  <- 100 * (changes$real_zhvi_next / changes$real_zhvi - 1)
+# Same contract change, home-value growth and income growth, in inflation-adjusted (2020) dollars
+changes$real_contract_change     <- changes$real_contract_per_capita - changes$real_contract_per_capita_prev
+changes$real_growth_next_pct     <- 100 * (changes$real_zhvi_next / changes$real_average_home_value - 1)
+changes$real_income_change_pct   <- 100 * (changes$real_household_income / changes$real_household_income_prev - 1)
 
 # Express contract changes per $1,000 per resident so the coefficients are readable
 changes$contract_change_k      <- changes$contract_change / 1000
 changes$real_contract_change_k <- changes$real_contract_change / 1000
 
-changes$year_f <- factor(changes$year)
 
 table(changes$year)
 ```
@@ -539,34 +579,35 @@ Half of all county-years change by less than $`r round(max(abs(quantile(changes$
 ### Train-Test split
 
 ```{r}
-head(changes)
-nrow(changes)
+#head(changes)
+#nrow(changes)
 colnames(changes)
 set.seed(6101)
-unique(changes["year_f"])
+unique(changes$year)
 
-y <- changes$growth_next_pct
+#y <- changes$growth_next_pct
 selected_cols <- c(
   "FIPS", "year" , "CTYNAME",                   
-"Population"  , "contract_per_capita" ,  "older_pop_pts"     ,           
+"Population"  , "contract_per_capita" ,  "older_pop_pts"     ,  
 "average_home_value" , "household_income",  "real_contract_per_capita",  
-"real_zhvi" , "contract_per_capita_prev"  , "older_pop_pts_prev"   ,        
+"real_average_home_value" , "contract_per_capita_prev"  , "older_pop_pts_prev"   ,        
 "household_income_prev" , "real_contract_per_capita_prev" ,"home_value_next"  ,        
 "real_zhvi_next" ,  "contract_change"  , "older_change",         
 "income_change_pct"  , "real_contract_change"  ,       
-"real_growth_next_pct" , "contract_change_k"  , "real_contract_change_k" ,      
-"year_f"
+"real_growth_next_pct" , "contract_change_k"  , "real_contract_change_k"
 )
-X <- changes[, intersect(selected_cols, colnames(changes))]
+#X <- changes[, intersect(selected_cols, colnames(changes))]
 # Check dimensions
-dim(X)
-length(y)
+#dim(X)
+#length(y)
 # Training data: All years except 2024
-train_data <- changes[changes$year_f != 2024, ]
-
+train_data <- changes[changes$year != 2024, ]
+head(train_data)
 # Testing data: Only 2024
-test_data <- changes[changes$year_f == 2024, ]
-
+test_data <- changes[changes$year == 2024, ]
+# Verify years
+table(train_data$year)
+table(test_data$year)
 # Separate independent variables (X) and dependent variable (y)
 
 X_train <- train_data[, !names(train_data) %in% "growth_next_pct"]
@@ -575,127 +616,404 @@ X_test  <- test_data[, !names(test_data) %in% "growth_next_pct"]
 y_train <- train_data$growth_next_pct
 y_test  <- test_data$growth_next_pct
 
+dim(train_data)
 dim(X_train)
 dim(X_test)
 
+colnames(X_train)
+colnames(y_train)
 ```
 
 ### Models using train test
+
+## Model with one feature - contract_change_k
 ```{r}
-
-model_train_data <- data.frame(
-  X_train,
-  growth_next_pct = y_train
-)
-
-change_model_train <- lm(growth_next_pct ~ contract_change_k + older_change + year_f,
-                   data = model_train_data)
-
-summary(change_model_train)
+model_train_data <- data.frame(X_train, growth_next_pct = y_train)
 ```
-### Evaluation on test data 
+
+# Model 1: next-year home-value growth (%) ~ change in contract $ per resident ($1,000s)
+```{r}
+model1 <- lm(growth_next_pct ~ contract_change_k, data = model_train_data)
+summary(model1)
+```
+## evaluate one feature model - 
 ```{r}
 # Predict on training dataset
-y_train_pred <- predict(change_model_train, newdata = train_data)
+y_train_pred1 <- predict(model1, newdata = train_data)
 
-# Actual and predicted values
+#Prediction on test dataset
+y_test_pred1 <- predict(model1, newdata = test_data)
+
+# Training results
 results_train <- data.frame(
   Actual = y_train,
-  Predicted = y_train_pred,
-  Residuals = y_train - y_train_pred
+  Predicted = y_train_pred1,
+  Residuals = y_train - y_train_pred1
 )
 
+# Testing results
+results_test <- data.frame(
+  Actual = y_test,
+  Predicted = y_test_pred1,
+  Residuals = y_test - y_test_pred1
+)
+
+# View results
 head(results_train)
+head(results_test)
 
-# Mean Absolute Error
-MAE_train <- mean(abs(y_train - y_train_pred))
-
-# Mean Squared Error
-MSE_train <- mean((y_train - y_train_pred)^2)
-
-# Root Mean Squared Error
-RMSE_train <- sqrt(MSE_train)
-
-# R-squared
-SSE <- sum((y_train - y_train_pred)^2)
-SST <- sum((y_train - mean(y_train))^2)
-
-R2_train <- 1 - (SSE / SST)
-
-# Adjusted R-squared
-n <- length(y_train)
-p <- length(coef(change_model_train)) - 1
-
-Adjusted_R2_train <- 1 - (
-  (1 - R2_train) * (n - 1) / (n - p - 1)
-)
-
-# Display results
-cat("Training R-squared:", R2_train, "\n")
-cat("Training Adjusted R-squared:", Adjusted_R2_train, "\n")
-cat("Training MAE:", MAE_train, "\n")
-cat("Training MSE:", MSE_train, "\n")
-cat("Training RMSE:", RMSE_train, "\n")
-
-# Clustered-by-county results for the two predictors of interest
-clustered_rows <- function(model, label) {
-  vc <- vcovCL(model, cluster = ~ FIPS)
-  ct <- coeftest(model, vcov = vc)
-  ci <- coefci(model, vcov = vc)
-  keep <- c("contract_change_k", "older_change")
+eval_metrics <- function(actual, pred) {
   data.frame(
-    Model     = label,
-    Predictor = c("Contract change (per $1,000 per resident)",
-                  "Older-population change (per 1 pt)"),
-    Estimate  = ct[keep, "Estimate"],
-    Std_Error = ct[keep, "Std. Error"],
-    CI_Lower  = ci[keep, 1],
-    CI_Upper  = ci[keep, 2],
-    p_value   = format.pval(ct[keep, "Pr(>|t|)"], digits = 3),
-    row.names = NULL
+    MAE  = mean(abs(actual - pred)),
+    MSE  = mean((actual - pred)^2),
+    RMSE = sqrt(mean((actual - pred)^2)),
+    # R2 relative to the TRAIN mean (a "predict the average" baseline)
+    R2   = 1 - sum((actual - pred)^2) / sum((actual - mean(actual))^2)
   )
 }
 
-change_table_train <- rbind(
-  clustered_rows(change_model_train,            "All data")
+
+# Training evaluation
+train_metrics1 <- eval_metrics(
+  y_train,
+  y_train_pred1
+)
+# Testing evaluation
+test_metrics1 <- eval_metrics(
+  y_test,
+  y_test_pred1
 )
 
-knitr::kable(change_table_train, digits = 3,
-             caption = "Effect on next-year home-value growth (percentage points), county-clustered 95% CIs")
+# Combine results
+evaluation_results1 <- rbind(
+  cbind(Dataset = "Training", train_metrics1),
+  cbind(Dataset = "Testing", test_metrics1)
+)
+
+# Display evaluation
+knitr::kable(
+  evaluation_results1,
+  digits = 4,
+  caption = "Model 1: Linear Regression Evaluation"
+)
 
 ```
-### plotting train and predicted y
+
+### Plotting regressor line
+## Plot 1: Training data with regression line
 ```{r}
-plot(
-  y_train,
-  y_train_pred,
-  main = "Actual vs Predicted - Training Data",
-  xlab = "Actual Growth (%)",
-  ylab = "Predicted Growth (%)",
-  pch = 19,
-  col = "blue"
+
+library(ggplot2)
+
+ggplot(train_data,
+       aes(x = contract_change_k,
+           y = growth_next_pct)) +
+
+  # Actual observations
+  geom_point(
+    color = "steelblue",
+    alpha = 0.6,
+    size = 2
+  ) +
+
+  # Regression line
+  geom_abline(
+    intercept = coef(model1)[1],
+    slope = coef(model1)[2],
+    color = "red",
+    linewidth = 1.2
+  ) +
+
+  labs(
+    title = "Model 1: Linear Regression Fit (Training Data)",
+    subtitle = "Actual home-value growth and fitted regression line",
+    x = "Change in Contract Spending ($1,000 per resident)",
+    y = "Next-Year Home-Value Growth (%)"
+  ) +
+
+  theme_minimal()
+
+```
+
+#######-----------------------------------------------------------------------------------------------------------#######
+
+### Function for model building and evaluation
+
+```{r}
+
+build_lm_model <- function(X_train, X_test,
+                           y_train, y_test,
+                           features) {
+
+  # 1. Select features
+  train_features <- X_train[, features, drop = FALSE]
+  test_features  <- X_test[, features, drop = FALSE]
+
+  # 2. Create training dataframe
+  train_model_data <- data.frame(
+    target = y_train,
+    train_features
+  )
+
+  # 3. Create test dataframe
+  test_model_data <- data.frame(
+    test_features
+  )
+
+  # 4. Build Linear Regression Model
+  model <- lm(
+    target ~ .,
+    data = train_model_data
+  )
+
+  # 5. Generate Predictions
+  predictions <- predict(
+    model,
+    newdata = test_model_data
+  )
+
+  # 6. Evaluation Metrics
+  MAE <- mean(abs(y_test - predictions))
+
+  MSE <- mean((y_test - predictions)^2)
+
+  RMSE <- sqrt(MSE)
+
+  R_squared <- 1 -
+    sum((y_test - predictions)^2) /
+    sum((y_test - mean(y_test))^2)
+
+  # 7. Actual vs Predicted Results
+  results <- data.frame(
+    Actual = y_test,
+    Predicted = as.numeric(predictions),
+    Residual = y_test - predictions
+  )
+
+  # 8. Model Evaluation Summary
+  metrics <- data.frame(
+    Features = paste(features, collapse = " + "),
+    Number_of_Features = length(features),
+    MAE = MAE,
+    MSE = MSE,
+    RMSE = RMSE,
+    R_squared = R_squared,
+    Adjusted_R_squared = summary(model)$adj.r.squared
+  )
+  
+  # 9. Coefficient Estimates and Statistical Significance
+  model_summary <- summary(model)
+
+  coefficients <- model_summary$coefficients
+
+  confidence_intervals <- confint(model, level = 0.95)
+
+  coefficient_results <- data.frame(
+    Feature = rownames(coefficients),
+    Estimate = coefficients[, "Estimate"],
+    Std_Error = coefficients[, "Std. Error"],
+    CI_Lower = confidence_intervals[, 1],
+    CI_Upper = confidence_intervals[, 2],
+    p_value = coefficients[, "Pr(>|t|)"],
+    row.names = NULL
+  )
+  
+  # 10. Actual vs Predicted Plot
+  plot(
+    y_test,
+    predictions,
+    main = paste(
+      "Actual vs Predicted -",
+      length(features), "Feature Model"
+    ),
+    xlab = "Actual Growth (%)",
+    ylab = "Predicted Growth (%)",
+    pch = 19,
+    col = "steelblue"
+  )
+
+  # 45-degree reference line
+  abline(
+    a = 0,
+    b = 1,
+    col = "red",
+    lwd = 2
+  )
+
+  legend(
+    "topleft",
+    legend = c("Predictions", "Ideal Prediction Line"),
+    col = c("steelblue", "red"),
+    pch = c(19, NA),
+    lty = c(NA, 1),
+    bty = "n"
+  )
+
+
+
+  # 11. Return Results
+  return(list(
+    model = model,
+    model_summary = model_summary,
+    coefficients = coefficient_results,
+    predictions = predictions,
+    results = results,
+    metrics = metrics
+  ))
+}
+
+```
+
+
+```{r}
+model_1 <- build_lm_model(
+  X_train, X_test,
+  y_train, y_test,
+  features = c("contract_change_k")
+)
+model_2 <- build_lm_model(
+  X_train, X_test,
+  y_train, y_test,
+  features = c(
+    "contract_change_k",
+    "older_change"
+  )
+)
+model_3 <- build_lm_model(
+  X_train, X_test,
+  y_train, y_test,
+  features = c(
+    "contract_change_k",
+    "older_change",
+    "income_change_pct"
+  )
+)
+model_4 <- build_lm_model(
+  X_train, X_test,
+  y_train, y_test,
+  features = c(
+    "contract_change_k",
+    "older_change",
+    "income_change_pct",
+    "FIPS"
+  )
 )
 
-abline(
-  a = 0,
-  b = 1,
-  col = "red",
-  lwd = 2
+```
+
+```{r}
+model_comparison <- rbind(
+  model_1$metrics,
+  model_2$metrics,
+  model_3$metrics,
+  model_4$metrics
+)
+
+print(model_comparison)
+```
+
+```{r}
+model_coefficients <- rbind(
+  model_1$coefficients,
+  model_2$coefficients,
+  model_3$coefficients,
+  model_4$coefficients
+)
+
+model_coefficients
+```
+```{r}
+barplot(
+  model_comparison$RMSE,
+  names.arg = paste0(
+    "Model ",
+    model_comparison$Number_of_Features
+  ),
+  main = "Linear Regression: Model Performance",
+  xlab = "Number of Features",
+  ylab = "RMSE",
+  col = "steelblue"
 )
 ```
 
 ## Models
+```{r}
+
+
+plot_regression_models <- function(y_test, ...) {
+
+  # Store predictions from all models
+  model_predictions <- list(...)
+
+  # Colors for models
+  model_colors <- c("blue", "red", "darkgreen", "purple")
+
+  # Observation index
+  x <- seq_along(y_test)
+
+  # Plot actual test values
+  plot(
+    x, y_test,
+    type = "p",
+    pch = 16,
+    col = "black",
+    xlab = "Test Observation Index",
+    ylab = "Housing Growth (%)",
+    main = "Actual vs Fitted Values - Linear Regression Models"
+  )
+
+  # Add regression prediction lines
+  for (i in seq_along(model_predictions)) {
+
+    lines(
+      x,
+      model_predictions[[i]],
+      type = "l",
+      col = model_colors[i],
+      lwd = 2
+    )
+  }
+
+  # Add legend
+  legend(
+    "topright",
+    legend = c(
+      "Actual Values",
+      names(model_predictions)
+    ),
+    col = c("black", model_colors[seq_along(model_predictions)]),
+    pch = c(16, rep(NA, length(model_predictions))),
+    lty = c(NA, rep(1, length(model_predictions))),
+    lwd = c(NA, rep(2, length(model_predictions))),
+    bty = "n"
+  )
+}
+
+
+```
 
 ```{r}
-change_model <- lm(growth_next_pct ~ contract_change_k + older_change + year_f,
+plot_regression_models(
+  y_test,
+  "Model 1" = model_1$predictions,
+  "Model 2" = model_2$predictions,
+  "Model 3" = model_3$predictions,
+  "Model 4" = model_4$predictions
+)
+```
+
+
+
+
+### Models
+
+```{r}
+change_model <- lm(growth_next_pct ~ contract_change_k + older_change,
                    data = changes)
 
-# Year alone, to see how much of the fit comes from the year terms
-year_only_model <- lm(growth_next_pct ~ year_f, data = changes)
-r2_full      <- summary(change_model)$r.squared
-r2_year_only <- summary(year_only_model)$r.squared
+r2_full <- summary(change_model)$r.squared
 
-change_model_no_radford <- lm(growth_next_pct ~ contract_change_k + older_change + year_f,
+change_model_no_radford <- lm(growth_next_pct ~ contract_change_k + older_change,
                               data = changes[changes$CTYNAME != "Radford city", ])
 
 # Clustered-by-county results for the two predictors of interest
@@ -731,15 +1049,36 @@ ch_norad  <- change_table[change_table$Model == "Without Radford city", ]
 yr_growth <- tapply(changes$growth_next_pct, changes$year, mean)
 ```
 
+### How much of the variation is year-to-year?
+
+Most of the variation in home-value growth is a statewide swing from one year to the next, which the models above do not include. For comparison only, we refit the main model with year added as a categorical predictor. This model is not part of the analysis; it shows how much explanatory power is left out by not including year.
+
+```{r}
+barplot(yr_growth,
+        names.arg = paste0(names(yr_growth), "→", as.numeric(names(yr_growth)) + 1),
+        ylab = "Average next-year home-value growth (%)",
+        main = "Statewide home-value growth by year")
+
+# Comparison only: the main model with year added
+r2_with_year <- summary(lm(growth_next_pct ~ contract_change_k + older_change + factor(year),
+                           data = changes))$r.squared
+
+data.frame(
+  Model = c("Contract + older-population change (used in analysis)",
+            "Same, plus year (comparison only)"),
+  R_squared = round(c(r2_full, r2_with_year), 3)
+)
+```
+
 ### Interpretation
 
-Average home-value growth in the following year ranged from `r round(min(yr_growth), 1)`% (for *t* = `r names(which.min(yr_growth))`) to `r round(max(yr_growth), 1)`% (for *t* = `r names(which.max(yr_growth))`), which is why year must be in the model. With year included, the model explains `r round(r2_full * 100, 1)`% of the variation in growth. Year on its own explains `r format(round(r2_year_only * 100, 1), nsmall = 1)`%, so contract and older-population changes add only `r round((r2_full - r2_year_only) * 100, 1)` percentage points.
+Average home-value growth in the following year ranged from `r round(min(yr_growth), 1)`% (for *t* = `r names(which.min(yr_growth))`) to `r round(max(yr_growth), 1)`% (for *t* = `r names(which.max(yr_growth))`). The models do not include year, so these statewide swings (from inflation and the 2021–22 housing boom) remain unexplained. Contract and older-population changes together explain `r round(r2_full * 100, 1)`% of the variation in growth; adding year would raise this to `r round(r2_with_year * 100, 1)`%, so nearly all of the explainable variation is the shared year-to-year swing rather than differences between counties.
 
-**Contract spending.** Using all `r nrow(changes)` county-years, a $1,000 per-resident increase in contract spending is associated with `r round(abs(ch_all$Estimate[1]), 3)` percentage points **lower** home-value growth the following year (95% CI [`r round(ch_all$CI_Lower[1], 3)`, `r round(ch_all$CI_Upper[1], 3)`], p = `r ch_all$p_value[1]`). Without Radford city, the association is no longer statistically significant (estimate = `r round(ch_norad$Estimate[1], 3)`, 95% CI [`r round(ch_norad$CI_Lower[1], 3)`, `r round(ch_norad$CI_Upper[1], 3)`], p = `r ch_norad$p_value[1]`). Because the result depends on a single small city, we find **no robust evidence** that counties whose contract spending per resident increased saw faster (or slower) home-value growth the following year. Whether very large contract swings like Radford's affect local housing markets cannot be judged from one case.
+**Contract spending.** Using all `r nrow(changes)` county-years, a $1,000 per-resident increase in contract spending is associated with `r round(abs(ch_all$Estimate[1]), 3)` percentage points **lower** home-value growth the following year (95% CI [`r round(ch_all$CI_Lower[1], 3)`, `r round(ch_all$CI_Upper[1], 3)`], p = `r ch_all$p_value[1]`), which is not statistically significant at the 0.05 level. Without Radford city, the estimate is similar but much less precise (estimate = `r round(ch_norad$Estimate[1], 3)`, 95% CI [`r round(ch_norad$CI_Lower[1], 3)`, `r round(ch_norad$CI_Upper[1], 3)`], p = `r ch_norad$p_value[1]`), showing how much of the precision comes from a single small city. We therefore find **no robust evidence** that counties whose contract spending per resident increased saw faster (or slower) home-value growth the following year. Whether very large contract swings like Radford's affect local housing markets cannot be judged from one case.
 
 **Older population.** A 1 percentage point increase in a county's older-population share is associated with `r round(abs(ch_all$Estimate[2]), 2)` percentage points **lower** home-value growth the following year (95% CI [`r round(ch_all$CI_Lower[2], 2)`, `r round(ch_all$CI_Upper[2], 2)`], p = `r ch_all$p_value[2]`), and this holds without Radford (p = `r ch_norad$p_value[2]`). Typical yearly changes in older share are small (median `r round(median(changes$older_change), 1)` points), so this is an association across modest shifts, which may reflect who is moving into or out of a county rather than aging itself.
 
-**Limitations.** The final design uses only 2021–2024 as base years (`r nrow(changes)` of `r nrow(data)` rows), because each row needs both a previous year and a following year. Six years of data is a short window for detecting how contract money feeds into housing markets. All results are associations, not causal effects.
+**Limitations.** The final design uses only 2021–2024 as base years (`r nrow(changes)` of `r nrow(data)` rows), because each row needs both a previous year and a following year. Six years of data is a short window for detecting how contract money feeds into housing markets. Because year is not in the models, shocks that hit every county in the same year are left in the residuals, and the county-clustered standard errors do not account for that shared year-to-year variation. All results are associations, not causal effects.
 
 ```{r}
 print(head(changes))
@@ -755,7 +1094,7 @@ Working in changes already removes each county's fixed price level, and clusteri
 
 
 ```{r}
-change_model_real <- lm(real_growth_next_pct ~ real_contract_change_k + older_change + income_change_pct + year_f,
+change_model_real <- lm(real_growth_next_pct ~ real_contract_change_k + older_change + income_change_pct,
                         data = changes)
 
 # County-clustered standard errors, p-values and 95% CIs
@@ -765,7 +1104,7 @@ coefci(change_model_real, vcov = vcovCL(change_model_real, cluster = ~ FIPS))
 
 ```{r}
 change_model_real_fe <- lm(real_growth_next_pct ~ real_contract_change_k + older_change +
-                             income_change_pct + year_f + factor(FIPS),
+                             income_change_pct + factor(FIPS),
                            data = changes)
 
 # Compare the two models on the three predictors of interest (county-clustered)
@@ -789,8 +1128,8 @@ fe_rows <- function(model, label) {
 }
 
 fe_table <- rbind(
-  fe_rows(change_model_real,    "Year + clustering"),
-  fe_rows(change_model_real_fe, "Year + county + clustering")
+  fe_rows(change_model_real,    "Without county"),
+  fe_rows(change_model_real_fe, "With county")
 )
 
 shown <- fe_table
@@ -799,9 +1138,9 @@ knitr::kable(shown, digits = 3,
              caption = "Real home-value growth: with and without county (county-clustered 95% CIs)")
 
 # Values used in the text below
-older_main <- fe_table[fe_table$Model == "Year + clustering"          & grepl("Older", fe_table$Predictor), ]
-older_fe   <- fe_table[fe_table$Model == "Year + county + clustering" & grepl("Older", fe_table$Predictor), ]
-contr_fe   <- fe_table[fe_table$Model == "Year + county + clustering" & grepl("contract", fe_table$Predictor), ]
+older_main <- fe_table[fe_table$Model == "Without county" & grepl("Older", fe_table$Predictor), ]
+older_fe   <- fe_table[fe_table$Model == "With county"    & grepl("Older", fe_table$Predictor), ]
+contr_fe   <- fe_table[fe_table$Model == "With county"    & grepl("contract", fe_table$Predictor), ]
 ```
 
 With county added, the older-population association shrinks from `r round(older_main$Estimate, 2)` (p = `r format.pval(older_main$p_value, digits = 3)`) to `r round(older_fe$Estimate, 2)` (p = `r round(older_fe$p_value, 2)`). The association therefore comes from differences **between** counties: counties whose older-population share rose faster tended to see slower home-value growth throughout the period, rather than a county's growth slowing in the years its older share rose most. Contract changes remain unrelated to growth (estimate = `r round(contr_fe$Estimate, 3)`, p = `r round(contr_fe$p_value, 2)`).
@@ -837,6 +1176,9 @@ As shown in Figure \@ref(fig:normal-qq), most residuals fall along the reference
 #| fig.cap: "Scale-Location plot"
 plot(change_model_real_fe, which = 3, sub.caption = "")
 ```
+log_change <- lm(log(real_growth_next_pct) ~ real_contract_change_k + older_change +
+                             income_change_pct + factor(FIPS),
+                           data = changes)
 
 As shown in Figure \@ref(fig:scale-location), the red trends line dips slightly in the middle of the fitted values and then continues to rise toward the higher fitted value end. This indicates that the spread of the residuals increase for county-years with higher predicted home value growth, showing slight heteroscedasticity. This indicates our constant variance assumption is not met. However, we can still report our findings with this model because we used county clustered standard errors and since this only affects the standard error the clustering corrects for it.
 
