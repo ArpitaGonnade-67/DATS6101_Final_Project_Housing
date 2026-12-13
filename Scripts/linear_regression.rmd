@@ -182,6 +182,11 @@ Half of all county-years change by less than $`r round(max(abs(quantile(changes$
 change_model <- lm(growth_next_pct ~ contract_change_k + older_change + year_f,
                    data = changes)
 
+# Year alone, to see how much of the fit comes from the year terms
+year_only_model <- lm(growth_next_pct ~ year_f, data = changes)
+r2_full      <- summary(change_model)$r.squared
+r2_year_only <- summary(year_only_model)$r.squared
+
 change_model_no_radford <- lm(growth_next_pct ~ contract_change_k + older_change + year_f,
                               data = changes[changes$CTYNAME != "Radford city", ])
 
@@ -220,7 +225,7 @@ yr_growth <- tapply(changes$growth_next_pct, changes$year, mean)
 
 ### Interpretation
 
-Average home-value growth in the following year ranged from `r round(min(yr_growth), 1)`% (for *t* = `r names(which.min(yr_growth))`) to `r round(max(yr_growth), 1)`% (for *t* = `r names(which.max(yr_growth))`), which is why year must be in the model. With year included, the model explains `r round(summary(change_model)$r.squared * 100, 1)`% of the variation in growth, almost all of it from the year terms.
+Average home-value growth in the following year ranged from `r round(min(yr_growth), 1)`% (for *t* = `r names(which.min(yr_growth))`) to `r round(max(yr_growth), 1)`% (for *t* = `r names(which.max(yr_growth))`), which is why year must be in the model. With year included, the model explains `r round(r2_full * 100, 1)`% of the variation in growth. Year on its own explains `r format(round(r2_year_only * 100, 1), nsmall = 1)`%, so contract and older-population changes add only `r round((r2_full - r2_year_only) * 100, 1)` percentage points.
 
 **Contract spending.** Using all `r nrow(changes)` county-years, a $1,000 per-resident increase in contract spending is associated with `r round(abs(ch_all$Estimate[1]), 3)` percentage points **lower** home-value growth the following year (95% CI [`r round(ch_all$CI_Lower[1], 3)`, `r round(ch_all$CI_Upper[1], 3)`], p = `r ch_all$p_value[1]`). Without Radford city, the association is no longer statistically significant (estimate = `r round(ch_norad$Estimate[1], 3)`, 95% CI [`r round(ch_norad$CI_Lower[1], 3)`, `r round(ch_norad$CI_Upper[1], 3)`], p = `r ch_norad$p_value[1]`). Because the result depends on a single small city, we find **no robust evidence** that counties whose contract spending per resident increased saw faster (or slower) home-value growth the following year. Whether very large contract swings like Radford's affect local housing markets cannot be judged from one case.
 
