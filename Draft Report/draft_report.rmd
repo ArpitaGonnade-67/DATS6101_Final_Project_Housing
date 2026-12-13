@@ -1067,7 +1067,7 @@ yr_growth <- tapply(changes$growth_next_pct, changes$year, mean)
 
 ### How much of the variation is year-to-year?
 
-Most of the variation in home-value growth is a statewide swing from one year to the next, which the models above do not include. For comparison only, we refit the main model with year added as a categorical predictor. This model is not part of the analysis; it shows how much explanatory power is left out by not including year.
+Most of the variation in home-value growth is a statewide swing from one year to the next, which the models above do not include. For comparison only, we fit two extra models: year alone as a categorical predictor, and the main model with year added. These models are not part of the analysis; they show how much explanatory power is left out by not including year.
 
 ```{r}
 barplot(yr_growth,
@@ -1075,20 +1075,25 @@ barplot(yr_growth,
         ylab = "Average next-year home-value growth (%)",
         main = "Statewide home-value growth by year")
 
+# Comparison only: year on its own
+year_only_model <- lm(growth_next_pct ~ factor(year), data = changes)
+r2_year_only    <- summary(year_only_model)$r.squared
+
 # Comparison only: the main model with year added
 r2_with_year <- summary(lm(growth_next_pct ~ contract_change_k + older_change + factor(year),
                            data = changes))$r.squared
 
 data.frame(
   Model = c("Contract + older-population change (used in analysis)",
-            "Same, plus year (comparison only)"),
-  R_squared = round(c(r2_full, r2_with_year), 3)
+            "Year only (comparison only)",
+            "Contract + older-population change + year (comparison only)"),
+  R_squared = round(c(r2_full, r2_year_only, r2_with_year), 3)
 )
 ```
 
 ### Interpretation
 
-Average home-value growth in the following year ranged from `r round(min(yr_growth), 1)`% (for *t* = `r names(which.min(yr_growth))`) to `r round(max(yr_growth), 1)`% (for *t* = `r names(which.max(yr_growth))`). The models do not include year, so these statewide swings (from inflation and the 2021–22 housing boom) remain unexplained. Contract and older-population changes together explain `r round(r2_full * 100, 1)`% of the variation in growth; adding year would raise this to `r round(r2_with_year * 100, 1)`%, so nearly all of the explainable variation is the shared year-to-year swing rather than differences between counties.
+Average home-value growth in the following year ranged from `r round(min(yr_growth), 1)`% (for *t* = `r names(which.min(yr_growth))`) to `r round(max(yr_growth), 1)`% (for *t* = `r names(which.max(yr_growth))`). The models do not include year, so these statewide swings (from inflation and the 2021–22 housing boom) remain unexplained. Contract and older-population changes together explain `r round(r2_full * 100, 1)`% of the variation in growth. Year alone explains `r format(round(r2_year_only * 100, 1), nsmall = 1)`%, and adding year to the main model would raise its R² to `r round(r2_with_year * 100, 1)`%, so nearly all of the explainable variation is the shared year-to-year swing rather than differences between counties.
 
 **Contract spending.** Using all `r nrow(changes)` county-years, a $1,000 per-resident increase in contract spending is associated with `r round(abs(ch_all$Estimate[1]), 3)` percentage points **lower** home-value growth the following year (95% CI [`r round(ch_all$CI_Lower[1], 3)`, `r round(ch_all$CI_Upper[1], 3)`], p = `r ch_all$p_value[1]`), which is not statistically significant at the 0.05 level. Without Radford city, the estimate is similar but much less precise (estimate = `r round(ch_norad$Estimate[1], 3)`, 95% CI [`r round(ch_norad$CI_Lower[1], 3)`, `r round(ch_norad$CI_Upper[1], 3)`], p = `r ch_norad$p_value[1]`), showing how much of the precision comes from a single small city. We therefore find **no robust evidence** that counties whose contract spending per resident increased saw faster (or slower) home-value growth the following year. Whether very large contract swings like Radford's affect local housing markets cannot be judged from one case.
 
@@ -1192,9 +1197,6 @@ As shown in Figure \@ref(fig:normal-qq), most residuals fall along the reference
 #| fig.cap: "Scale-Location plot"
 plot(change_model_real_fe, which = 3, sub.caption = "")
 ```
-log_change <- lm(log(real_growth_next_pct) ~ real_contract_change_k + older_change +
-                             income_change_pct + factor(FIPS),
-                           data = changes)
 
 As shown in Figure \@ref(fig:scale-location), the red trends line dips slightly in the middle of the fitted values and then continues to rise toward the higher fitted value end. This indicates that the spread of the residuals increase for county-years with higher predicted home value growth, showing slight heteroscedasticity. This indicates our constant variance assumption is not met. However, we can still report our findings with this model because we used county clustered standard errors and since this only affects the standard error the clustering corrects for it.
 
