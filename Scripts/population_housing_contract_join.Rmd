@@ -3,7 +3,7 @@ title: "Join population, home values and contract totals (original version)"
 output: html_document
 ---
 
-R version of `population_housing_contract_join.py`, the original join that used `Contract_Data_Sets/county_totals.csv`. It was superseded by `population_housing_contract_join_20261121`, which uses contract totals keyed on the real place-of-performance FIPS and zero-filled for every locality.
+Converted from an earlier Python script (see git history). This is the original join that used `Contract_Data_Sets/county_totals.csv`. It was superseded by `population_housing_contract_join_20261121`, which uses contract totals keyed on the real place-of-performance FIPS and zero-filled for every locality.
 
 ```{r setup}
 library(tidyr)

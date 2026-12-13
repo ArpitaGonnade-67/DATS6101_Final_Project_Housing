@@ -3,7 +3,7 @@ title: "Virginia county population estimates, 2020-2025"
 output: html_document
 ---
 
-R version of `virginia_county_population_estimates_all_years.py`. Downloads the Census Bureau's county population estimates, keeps Virginia's counties and independent cities, and saves one row per locality with its yearly population.
+Converted from an earlier Python script (see git history). Downloads the Census Bureau's county population estimates, keeps Virginia's counties and independent cities, and saves one row per locality with its yearly population.
 
 ```{r setup}
 # Works whether this file is run from the repo root or from Scripts/ (where knitting starts)

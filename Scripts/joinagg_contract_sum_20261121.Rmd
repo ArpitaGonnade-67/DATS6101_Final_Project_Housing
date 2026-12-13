@@ -3,7 +3,7 @@ title: "Virginia federal contract obligations by county and year"
 output: html_document
 ---
 
-R version of `joinagg_contract_sum_20261121.py`. Reads the USAspending.gov prime contract transaction downloads, keeps transactions performed in Virginia, sums obligations by place-of-performance county and calendar year, and fills in every Virginia county/independent city × year with 0 where there were no contracts.
+Converted from an earlier Python script (see git history). Reads the USAspending.gov prime contract transaction downloads, keeps transactions performed in Virginia, sums obligations by place-of-performance county and calendar year, and fills in every Virginia county/independent city × year with 0 where there were no contracts.
 
 The raw downloads (about 4.7 GB) are not in the repo; set `folder` to where they are unzipped.
 

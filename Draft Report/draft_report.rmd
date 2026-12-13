@@ -8,6 +8,24 @@ library(corrplot)
 library(bookdown)
 ```
 
+## Data sources and preparation
+
+The final dataset, `real_final_project_dataset.csv`, has one row for each of Virginia's 133 counties and independent cities in each year from 2020 to 2025 (798 rows). It was built from four government and industry sources in the steps below. Each step's script is in the project repository.
+
+| Step | Source | Output file | Columns it adds | Script |
+|---|---|---|---|---|
+| 1 | USAspending.gov prime contract transactions | [va_county_obligations_by_year_20261121.csv](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/Contract_Data_Sets/va_county_obligations_by_year_20261121.csv) | `Contract_Total` (federal contract obligations summed by place-of-performance county and calendar year; 0 where there were none) | [joinagg_contract_sum_20261121.Rmd](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/Scripts/joinagg_contract_sum_20261121.Rmd) |
+| 2 | Census Bureau county population estimates | [virginia_population_2020_2025.csv](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/population_data/virginia_population_2020_2025.csv) | `CTYNAME`, `FIPS`, `Population` | [virginia_county_population_estimates_all_years.Rmd](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/Scripts/virginia_county_population_estimates_all_years.Rmd) |
+| 3 | Zillow Home Value Index (ZHVI), county level | [yearly_cleaned_zhvi.csv](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/Housing_Price_Data/yearly_cleaned_zhvi.csv) | `Yearly_average_zhvi` | [ZHVI_dataset.R](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/Scripts/ZHVI_dataset.R) |
+| 4 | Steps 1–3, joined on FIPS and year | [population_housing_contract_20261121.csv](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/Combined_Files/population_housing_contract_20261121.csv) | (combines the columns above) | [population_housing_contract_join_20261121.Rmd](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/Scripts/population_housing_contract_join_20261121.Rmd) |
+| 5 | Census American Community Survey, table B19013 (median household income), joined to step 4 | [Virginia_Housing_Income_Combined.csv](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/Combined_Files/Virginia_Housing_Income_Combined.csv) | `hous_income` | [combine_median_housing.Rmd](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/Scripts/combine_median_housing.Rmd) |
+| 6 | Census Bureau county population estimates by age and sex | [virginia_older_pop_pct_20261125.csv](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/population_data/virginia_older_pop_pct_20261125.csv) | `older_pop_pct` (share of residents aged 65+) | [age_sex_cleaning_20261125.rmd](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/Scripts/age_sex_cleaning_20261125.rmd) |
+| 7 | Steps 5 and 6, joined on FIPS and year | [combined_file_20261201.csv](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/Combined_Files/combined_file_20261201.csv) | (combines the columns above) | [join_age_data_to_combined_file_20261201.R](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/Scripts/join_age_data_to_combined_file_20261201.R) |
+| 8 | Bureau of Labor Statistics CPI-U, annual average percent change | [VA_combined_inflation.csv](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/Combined_Files/VA_combined_inflation.csv) | `Inflation_rate` | [cleanup_inflation_merge.R](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/Inflation_Data/cleanup_inflation_merge.R) |
+| 9 | Steps 7 and 8 | [real_final_project_dataset.csv](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/Draft%20Report/real_final_project_dataset.csv) | `real_zhvi`, `real_contract_total`, `contract_per_capita`, `real_contract_per_capita` | Real (2020-dollar) values divide each nominal value by the cumulative CPI-U factor since 2020; per-capita values divide by `Population` |
+
+The report then adds `price_index` and `real_household_income` and imputes missing 2025 household income (see Imputations).
+
 Step 1: This step includes loading data and checking summary stats
 ```{r}
 final_data <- read.csv("real_final_project_dataset.csv")

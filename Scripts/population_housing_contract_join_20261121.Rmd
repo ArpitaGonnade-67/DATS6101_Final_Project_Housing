@@ -3,7 +3,7 @@ title: "Join population, home values and contract totals (2026-11-21 version)"
 output: html_document
 ---
 
-R version of `population_housing_contract_join_20261121.py`. Joins county population, yearly home values (ZHVI) and yearly contract totals into one row per Virginia county/independent city per year.
+Converted from an earlier Python script (see git history). Joins county population, yearly home values (ZHVI) and yearly contract totals into one row per Virginia county/independent city per year.
 
 ```{r setup}
 library(tidyr)
