@@ -1,0 +1,40 @@
+---
+title: "Virginia county population estimates, 2020-2025"
+output: html_document
+---
+
+Converted from an earlier Python script (see git history). Downloads the Census Bureau's county population estimates, keeps Virginia's counties and independent cities, and saves one row per locality with its yearly population.
+
+```{r setup}
+# Works whether this file is run from the repo root or from Scripts/ (where knitting starts)
+root <- if (dir.exists("Scripts")) "." else ".."
+```
+
+```{r}
+url <- paste0(
+  "https://www2.census.gov/programs-surveys/popest/",
+  "datasets/2020-2025/counties/totals/co-est2025-alldata.csv"
+)
+
+df <- read.csv(url, fileEncoding = "latin1")
+
+# Virginia county-level records (STATE 51 = Virginia, SUMLEV 50 = county level)
+va <- df[df$STATE == 51 & df$SUMLEV == 50, ]
+
+# Keep county names, FIPS, and yearly population
+years    <- 2020:2025
+pop_cols <- paste0("POPESTIMATE", years)
+
+va$GEOID <- paste0(sprintf("%02d", va$STATE), sprintf("%03d", va$COUNTY))
+
+va <- va[, c("CTYNAME", "GEOID", pop_cols)]
+
+head(va)
+dim(va)
+```
+
+```{r}
+# The Python version saved to the current folder; the file lives in population_data/
+write.csv(va, file.path(root, "population_data", "virginia_population_2020_2025.csv"),
+          row.names = FALSE)
+```

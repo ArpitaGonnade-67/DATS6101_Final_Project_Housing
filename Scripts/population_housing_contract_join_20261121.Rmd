@@ -1,0 +1,80 @@
+---
+title: "Join population, home values and contract totals (2026-11-21 version)"
+output: html_document
+---
+
+Converted from an earlier Python script (see git history). Joins county population, yearly home values (ZHVI) and yearly contract totals into one row per Virginia county/independent city per year.
+
+```{r setup}
+library(tidyr)
+
+# Works whether this file is run from the repo root or from Scripts/ (where knitting starts)
+root <- if (dir.exists("Scripts")) "." else ".."
+```
+
+### Read the three tables
+
+```{r}
+population    <- read.csv(file.path(root, "population_data", "virginia_population_2020_2025.csv"))
+house_pricing <- read.csv(file.path(root, "Housing_Price_Data", "yearly_cleaned_zhvi.csv"))
+contract      <- read.csv(file.path(root, "Contract_Data_Sets",
+                                    "va_county_obligations_by_year_20261121.csv"))
+
+# Give the county ID the same name in all three tables so they can be joined
+names(population)[names(population) == "GEOID"] <- "FIPS"
+names(house_pricing)[names(house_pricing) == "CountyFIPS"] <- "FIPS"
+
+# The contract file is already long (one row per FIPS per year), keyed on the real
+# place-of-performance FIPS, and zero-filled for all 133 localities, so it only
+# needs its columns renamed.
+contract_long <- contract
+names(contract_long)[names(contract_long) == "county_fips"] <- "FIPS"
+names(contract_long)[names(contract_long) == "year"] <- "Year"
+names(contract_long)[names(contract_long) == "summed_federal_action_obligations"] <- "Contract_Total"
+names(contract_long)[names(contract_long) == "n_transactions"] <- "Contract_Count"
+```
+
+### Reshape population to one row per county per year
+
+```{r}
+# Housing and contracts are already long (FIPS, Year, value). Make population match.
+population_long <- pivot_longer(population,
+                                cols = starts_with("POPESTIMATE"),
+                                names_to = "Year",
+                                names_prefix = "POPESTIMATE",
+                                values_to = "Population")
+population_long$Year <- as.integer(population_long$Year)
+population_long <- as.data.frame(population_long)
+```
+
+### Merge on county + year
+
+```{r}
+# Each table must have at most one row per county-year
+# (the Python version enforced this with validate='one_to_one')
+stopifnot(!anyDuplicated(population_long[, c("FIPS", "Year")]),
+          !anyDuplicated(house_pricing[, c("FIPS", "Year")]),
+          !anyDuplicated(contract_long[, c("FIPS", "Year")]))
+
+# Population is the base table (all 133 VA counties/cities, 2020-2025)
+df <- merge(population_long,
+            house_pricing[, c("FIPS", "Year", "Yearly_average_zhvi")],
+            by = c("FIPS", "Year"), all.x = TRUE)
+df <- merge(df, contract_long, by = c("FIPS", "Year"), all.x = TRUE)
+
+df$Contract_Count <- NULL
+
+# Same column order and sorting as the Python version
+df <- df[order(df$FIPS, df$Year),
+         c("CTYNAME", "FIPS", "Year", "Population", "Yearly_average_zhvi", "Contract_Total")]
+rownames(df) <- NULL
+
+head(df, 12)
+dim(df)
+colSums(is.na(df))
+```
+
+```{r}
+write.csv(df, file.path(root, "Combined_Files", "population_housing_contract_20261121.csv"),
+          row.names = FALSE)
+```
