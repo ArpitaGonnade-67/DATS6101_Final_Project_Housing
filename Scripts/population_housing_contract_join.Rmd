@@ -1,0 +1,106 @@
+---
+title: "Join population, home values and contract totals (original version)"
+output: html_document
+---
+
+R version of `population_housing_contract_join.py`, the original join that used `Contract_Data_Sets/county_totals.csv`. It was superseded by `population_housing_contract_join_20261121`, which uses contract totals keyed on the real place-of-performance FIPS and zero-filled for every locality.
+
+```{r setup}
+library(tidyr)
+
+# Works whether this file is run from the repo root or from Scripts/ (where knitting starts)
+root <- if (dir.exists("Scripts")) "." else ".."
+```
+
+### Read the three tables
+
+```{r}
+population    <- read.csv(file.path(root, "population_data", "virginia_population_2020_2025.csv"))
+house_pricing <- read.csv(file.path(root, "Housing_Price_Data", "yearly_cleaned_zhvi.csv"))
+
+contract <- read.csv(file.path(root, "Contract_Data_Sets", "county_totals.csv"))
+contract <- contract[contract$County != "DISTRICT OF COLUMBIA", ]
+
+# Give the county ID the same name in all three tables so they can be joined
+names(population)[names(population) == "GEOID"] <- "FIPS"
+names(house_pricing)[names(house_pricing) == "CountyFIPS"] <- "FIPS"
+```
+
+### Fix FIPS codes in the contract data
+
+```{r}
+# These independent cities were coded with their neighboring county's FIPS.
+# Put them back on their own codes so they don't get merged into the county.
+city_fips_fix <- c(
+  "LYNCHBURG CITY"    = 51680,
+  "PETERSBURG CITY"   = 51730,
+  "FAIRFAX CITY"      = 51600,
+  "RICHMOND CITY"     = 51760,
+  "HARRISONBURG CITY" = 51660,
+  "WILLIAMSBURG CITY" = 51830
+)
+fix_mask <- contract$County %in% names(city_fips_fix)
+contract$FIPS[fix_mask] <- city_fips_fix[contract$County[fix_mask]]
+
+# Two FIPS codes still have two rows each, and those rows should be added together:
+#   - BEDFORD CITY merged into Bedford County in 2013, so it belongs to 51019
+#   - RADFORD and RADFORD CITY are the same place (51750)
+year_cols <- c("X2020", "X2021", "X2022", "X2023", "X2024", "X2025")
+summed    <- rowsum(contract[, year_cols], group = contract$FIPS, na.rm = TRUE)
+contract  <- data.frame(FIPS = as.integer(rownames(summed)), summed, row.names = NULL)
+```
+
+### Reshape to one row per county per year
+
+```{r}
+# Housing is already long (FIPS, Year, value). Make the other two match.
+population_long <- pivot_longer(population,
+                                cols = starts_with("POPESTIMATE"),
+                                names_to = "Year",
+                                names_prefix = "POPESTIMATE",
+                                values_to = "Population")
+population_long$Year <- as.integer(population_long$Year)
+population_long <- as.data.frame(population_long)
+
+contract_long <- pivot_longer(contract,
+                              cols = all_of(year_cols),
+                              names_to = "Year",
+                              names_prefix = "X",
+                              values_to = "Contract_Total")
+contract_long$Year <- as.integer(contract_long$Year)
+contract_long <- as.data.frame(contract_long)
+```
+
+### Merge on county + year
+
+```{r}
+# Each table must have at most one row per county-year
+# (the Python version enforced this with validate='one_to_one')
+stopifnot(!anyDuplicated(population_long[, c("FIPS", "Year")]),
+          !anyDuplicated(house_pricing[, c("FIPS", "Year")]),
+          !anyDuplicated(contract_long[, c("FIPS", "Year")]))
+
+# Population is the base table (all 133 VA counties/cities, 2020-2025)
+df <- merge(population_long,
+            house_pricing[, c("FIPS", "Year", "Yearly_average_zhvi")],
+            by = c("FIPS", "Year"), all.x = TRUE)
+df <- merge(df, contract_long, by = c("FIPS", "Year"), all.x = TRUE)
+
+# 8 localities have no rows in the contract file; their Contract_Total is NA.
+# If "not in the file" means "no contracts", uncomment the next line:
+# df$Contract_Total[is.na(df$Contract_Total)] <- 0
+
+# Same column order and sorting as the Python version
+df <- df[order(df$FIPS, df$Year),
+         c("CTYNAME", "FIPS", "Year", "Population", "Yearly_average_zhvi", "Contract_Total")]
+rownames(df) <- NULL
+
+head(df, 12)
+dim(df)
+colSums(is.na(df))
+```
+
+```{r}
+write.csv(df, file.path(root, "Combined_Files", "population_housing_contract.csv"),
+          row.names = FALSE)
+```

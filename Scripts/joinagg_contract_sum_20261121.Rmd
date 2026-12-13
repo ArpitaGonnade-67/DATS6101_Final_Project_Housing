@@ -1,0 +1,113 @@
+---
+title: "Virginia federal contract obligations by county and year"
+output: html_document
+---
+
+R version of `joinagg_contract_sum_20261121.py`. Reads the USAspending.gov prime contract transaction downloads, keeps transactions performed in Virginia, sums obligations by place-of-performance county and calendar year, and fills in every Virginia county/independent city × year with 0 where there were no contracts.
+
+The raw downloads (about 4.7 GB) are not in the repo; set `folder` to where they are unzipped.
+
+```{r setup}
+library(readr)
+library(dplyr)
+
+# Works whether this file is run from the repo root or from Scripts/ (where knitting starts)
+root <- if (dir.exists("Scripts")) "." else ".."
+
+folder <- "C:/Users/agfp0/Documents/6101ProjectData/unzipped_5_years"
+```
+
+### Read the Virginia contract transactions
+
+```{r}
+# Contracts files only: the All_Assistance files lack the state column, and *.csv
+# would also pick up this script's output
+files <- sort(list.files(folder, pattern = "^All_Contracts_PrimeTransactions_.*\\.csv$",
+                         full.names = TRUE))
+cat("Reading", length(files), "files\n")
+
+cols <- c("action_date", "primary_place_of_performance_state_code",
+          "prime_award_transaction_place_of_performance_county_fips_code",
+          "federal_action_obligation")
+
+read_va <- function(f) {
+  d <- read_csv(f, col_select = all_of(cols),
+                col_types = cols(
+                  action_date = col_character(),
+                  primary_place_of_performance_state_code = col_character(),
+                  prime_award_transaction_place_of_performance_county_fips_code = col_character(),
+                  federal_action_obligation = col_double()
+                ),
+                progress = FALSE)
+  d[!is.na(d$primary_place_of_performance_state_code) &
+      d$primary_place_of_performance_state_code == "VA", ]
+}
+
+df <- bind_rows(lapply(files, read_va))
+
+head(df)
+cat("VA rows:", nrow(df), "\n")
+cat("VA rows missing county FIPS:",
+    sum(is.na(df$prime_award_transaction_place_of_performance_county_fips_code)), "\n")
+cat("action_date range:", min(df$action_date), "to", max(df$action_date), "\n")
+```
+
+### Sum obligations by county and calendar year
+
+```{r}
+# Calendar year (each download file covers Jan 1 - Dec 31 of one year)
+df$year <- as.integer(substr(df$action_date, 1, 4))
+
+# Rows without a county FIPS are dropped, as pandas groupby does by default
+agg <- df |>
+  filter(!is.na(prime_award_transaction_place_of_performance_county_fips_code)) |>
+  rename(county_fips = prime_award_transaction_place_of_performance_county_fips_code) |>
+  group_by(county_fips, year) |>
+  summarise(summed_federal_action_obligations = sum(federal_action_obligation, na.rm = TRUE),
+            n_transactions = n(),
+            .groups = "drop") |>
+  arrange(year, desc(summed_federal_action_obligations))
+
+cat("County-year rows:", nrow(agg), "\n")
+
+cat("\nBy calendar year:\n")
+agg |>
+  group_by(year) |>
+  summarise(counties = n_distinct(county_fips),
+            total_obligation = sum(summed_federal_action_obligations))
+
+head(agg, 10)
+```
+
+### Fill in every Virginia locality × year
+
+```{r}
+# Every VA county/independent city x year, with 0 where there were no contracts
+pop <- read.csv(file.path(root, "population_data", "virginia_population_2020_2025.csv"),
+                colClasses = c(GEOID = "character"))
+all_fips <- unique(sprintf("%05d", as.integer(pop$GEOID)))
+years    <- min(df$year):max(df$year)
+
+grid <- expand.grid(county_fips = all_fips, year = years, stringsAsFactors = FALSE)
+
+unmatched <- setdiff(agg$county_fips, all_fips)
+if (length(unmatched) > 0) {
+  cat("WARNING: contract FIPS not in population file (dropped):",
+      sort(unmatched), "\n")
+}
+
+full <- merge(grid, agg, by = c("county_fips", "year"), all.x = TRUE)
+full$summed_federal_action_obligations[is.na(full$summed_federal_action_obligations)] <- 0
+full$n_transactions[is.na(full$n_transactions)] <- 0
+full <- full[order(full$county_fips, full$year), ]
+
+cat("\nFull grid:", nrow(full), "rows (", length(all_fips), "places x",
+    length(years), "years )\n")
+cat("Rows filled with 0:", sum(full$n_transactions == 0), "\n")
+```
+
+```{r}
+# Same output location as the Python version (the raw data folder). The copy used
+# downstream is Contract_Data_Sets/va_county_obligations_by_year_20261121.csv.
+write.csv(full, file.path(folder, "va_county_obligations_by_year.csv"), row.names = FALSE)
+```
