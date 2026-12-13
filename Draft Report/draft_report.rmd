@@ -1,4 +1,20 @@
-#final_data
+---
+title: "Federal Contract Spending, Older Populations and Home Values in Virginia Counties, 2020–2025"
+author: "Arpita Gonnade, Menna Yohannes, YOUR NAME HERE"
+date: "DATS 6101 · December 13, 2026"
+output:
+  html_document:
+    code_folding: hide
+    toc: true
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+```
+
+## The question
+
+Among Virginia's counties and independent cities, did those with a larger increase in federal contract dollars per resident see faster growth in typical home values (Zillow ZHVI) in the following year, over 2020–2025? We also ask the same question about changes in the share of residents aged 65 and older. Federal contracting is a large part of Virginia's economy, so if contract money is associated with faster home-value growth, that would matter for local housing affordability. An answer would be a change-on-change association, with a confidence interval that excludes zero and that holds up when each county is compared only with itself. Because the data are observational, any answer is an association, not a cause.
 
 ```{r}
 library(knitr)
@@ -6,8 +22,6 @@ library(ggplot2)
 library(tidyr)
 library(corrplot)
 library(bookdown)
-library(sandwich)  # clustered standard errors
-library(lmtest)    # coeftest() / coefci() with clustered errors
 ```
 
 ## Data sources and preparation
@@ -27,6 +41,8 @@ The final dataset, `real_final_project_dataset.csv`, has one row for each of Vir
 | 9 | Steps 7 and 8 | [real_final_project_dataset.csv](https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing/blob/main/Draft%20Report/real_final_project_dataset.csv) | `real_zhvi`, `real_contract_total`, `contract_per_capita`, `real_contract_per_capita` | Real (2020-dollar) values divide each nominal value by the cumulative CPI-U factor since 2020; per-capita values divide by `Population` |
 
 The report then adds `price_index` and `real_household_income` and imputes missing 2025 household income (see Imputations).
+
+**Who is missing.** Every Virginia county and independent city is in the data, but individual homes and neighborhoods are not: each row is a county-wide average. Contracts are counted where the work is performed, not where contractor employees live, so commuters' home counties are not credited with that spending. Grants, federal salaries and subcontracts are not included. Zillow's index covers typical homes, not rentals.
 
 Step 1: This step includes loading data and checking summary stats
 ```{r}
@@ -103,7 +119,7 @@ obs_per_year <- unique(table(final_data$year))
 ```
 Our data do not have any duplicates (`r nrow(duplicates)`) among county-year combinations, all the rows are unique.
 
-There are `r length(unique(final_data$FIPS))` total counties including 38 independent cities, equivalent to `r length(unique(final_data$FIPS))` unique FIPS codes.
+There are `r length(unique(final_data$FIPS))` total jurisdictions, `r sum(grepl("city", unique(final_data$CTYNAME)))` of them independent cities, equivalent to `r length(unique(final_data$FIPS))` unique FIPS codes.
 
 Every county has the same number of annual observations that is `r obs_per_year` observations per year with `r obs_per_county` observations per county.
 
@@ -541,14 +557,13 @@ data$FIPS_f <- factor(data$FIPS)
 ```
 ## Do changes in contract spending come before faster home-value growth?
 
-The models above compare counties at the same point in time. To ask about change **over time**, we look at each county's year-to-year changes:
+To ask about change **over time**, we look at each county's year-to-year changes:
 
 - **Change in contract dollars per resident** from year *t*−1 to *t*
 - **Change in older-population share** (percentage points) from year *t*−1 to *t*
 - **Home-value growth** (percent) from year *t* to *t*+1, the following year
 
-Working in changes removes anything fixed about a county (for example, Northern Virginia's consistently higher prices), because a county's stable level cancels out when one year is subtracted from the next. Standard errors are **clustered by county**, since each county appears in up to four rows.
-
+Working in changes removes anything fixed about a county (for example, Northern Virginia's consistently higher prices), because a county's stable level cancels out when one year is subtracted from the next.
 ### Building the change variables
 
 ```{r}
@@ -612,7 +627,7 @@ knitr::kable(head(extremes, 10), digits = 1, row.names = FALSE,
              caption = "Ten largest year-to-year changes in contract $ per resident")
 ```
 
-Half of all county-years change by less than $`r round(max(abs(quantile(changes$contract_change, c(0.25, 0.75)))))` per resident, but a handful change by thousands. These come mostly from small jurisdictions where a single large award, divided by a small population, produces an extreme per-resident value. For example, `r extremes$CTYNAME[1]` (population `r format(extremes$Population[1], big.mark = ",")`) changed by $`r format(round(extremes$contract_change[1]), big.mark = ",")` per resident in `r extremes$year[1]`. Values like these can pull hard on the slope. Radford city has the largest change, so we fit the model twice: once on all data and once without Radford.
+Half of all county-years change by less than $`r round(max(abs(quantile(changes$contract_change, c(0.25, 0.75)))))` per resident, but a handful change by thousands. These come mostly from small jurisdictions where a single large award, divided by a small population, produces an extreme per-resident value. For example, `r extremes$CTYNAME[1]` (population `r format(extremes$Population[1], big.mark = ",")`) changed by $`r format(round(extremes$contract_change[1]), big.mark = ",")` per resident in `r extremes$year[1]`. Values like these can pull hard on the slope.
 
 ### Train-Test split
 
@@ -995,11 +1010,41 @@ data.frame(
 
 Average home-value growth in the following year ranged from `r round(min(yr_growth), 1)`% (for *t* = `r names(which.min(yr_growth))`) to `r round(max(yr_growth), 1)`% (for *t* = `r names(which.max(yr_growth))`). Contract and older-population changes together explain `r round(r2_full * 100, 1)`% of the variation in growth. Year alone explains `r format(round(r2_year_only * 100, 1), nsmall = 1)`%, and adding year to the contract and older-population model would raise its R² to `r round(r2_with_year * 100, 1)`%, so nearly all of the explainable variation is the shared year-to-year swing rather than differences between counties.
 
+## What we found
+
+```{r}
+# Coefficients with 95% intervals: Model 2 (contract + older-population change)
+# and Model 4 (adds income change and a baseline for each county)
+coef_row <- function(m, term) m$coefficients[m$coefficients$Feature == term, ]
+m2_contract <- coef_row(model_2, "contract_change_k")
+m2_older    <- coef_row(model_2, "older_change")
+m4_contract <- coef_row(model_4, "contract_change_k")
+m4_older    <- coef_row(model_4, "older_change")
+
+knitr::kable(rbind(cbind(Model = "Model 2", rbind(m2_contract, m2_older)),
+                   cbind(Model = "Model 4", rbind(m4_contract, m4_older))),
+             digits = 3, row.names = FALSE,
+             caption = "Estimates with 95% confidence intervals (growth in percentage points)")
+
+# Baseline: predict every 2024 county with the average training-year growth
+baseline_rmse <- sqrt(mean((y_test - mean(y_train))^2))
+```
+
+```{r}
+r3 <- function(x) round(x, 3)
+```
+
+- **Contract spending.** In Model 2, a $1,000-per-resident increase in contract spending is associated with a change of `r r3(m2_contract$Estimate)` percentage points in next-year home-value growth (95% CI `r r3(m2_contract$CI_Lower)` to `r r3(m2_contract$CI_Upper)`, p = `r r3(m2_contract$p_value)`). With a baseline for each county (Model 4), the estimate is `r r3(m4_contract$Estimate)` (95% CI `r r3(m4_contract$CI_Lower)` to `r r3(m4_contract$CI_Upper)`, p = `r r3(m4_contract$p_value)`).
+- **Older population.** A 1-percentage-point increase in the share aged 65+ is associated with `r r3(m2_older$Estimate)` points of growth in Model 2 (95% CI `r r3(m2_older$CI_Lower)` to `r r3(m2_older$CI_Upper)`) and `r r3(m4_older$Estimate)` in Model 4 (95% CI `r r3(m4_older$CI_Lower)` to `r r3(m4_older$CI_Upper)`).
+- **Prediction.** Predicting every county's 2024 growth with the training-year average gives an RMSE of `r r3(baseline_rmse)` points. The four models' test RMSEs range from `r r3(min(model_comparison$RMSE))` to `r r3(max(model_comparison$RMSE))`, and every test R² is negative (from `r r3(min(model_comparison$Test_R2))` to `r r3(max(model_comparison$Test_R2))`). Growth after 2024 was lower than in the training years, and the models do not know that.
+
+**In short:** the contract interval includes zero in both models, so we find no detectable association between contract changes and next-year home-value growth. Increases in the older-population share are associated with slower growth. None of the models predicts 2024 meaningfully better than the training average.
+
 
 
 ## Model Checking
 
-This section of the report touches base on the 4 linear assumptions that need to be checked against each of our models: linearity, normally distributed residuals, constant variance (homoscedasticity), and independence. We checked the first three with diagnostic plots. Independence cannot be checked with these plots. However, although our initial data observations are not independent since each year effects the next, we used county clustered standard errors to account for this.
+This section of the report touches base on the 4 linear assumptions that need to be checked against each of our models: linearity, normally distributed residuals, constant variance (homoscedasticity), and independence. We checked the first three with diagnostic plots. Independence cannot be checked with these plots. Our observations are not independent, since each county appears in up to four rows, so the standard errors and p-values from these models are likely too small.
 
 ### Residuals vs Fitted Values
 ```{r}
@@ -1063,9 +1108,9 @@ plot(model_3$model, which = 3, sub.caption = "")
 plot(model_4$model, which = 3, sub.caption = "")
 ```
 
-As shown in Model 4, the red trends line dips slightly in the middle of the fitted values and then continues to rise toward the higher fitted value end. This indicates that the spread of the residuals increase for county-years with higher predicted home value growth, showing slight heteroscedasticity. This indicates our constant variance assumption is not met. However, we can still report our findings with this model because we used county clustered standard errors and since this only affects the standard error the clustering corrects for it.
+As shown in Model 4, the red trends line dips slightly in the middle of the fitted values and then continues to rise toward the higher fitted value end. This indicates that the spread of the residuals increase for county-years with higher predicted home value growth, showing slight heteroscedasticity. This indicates our constant variance assumption is not met. Unequal spread does not bias the estimates, but it makes their standard errors less reliable.
 
-looking at Model 1-3, aside from the first plot, the other models, without factoring counties, show a roughly constant variance. The rising spread appears only after the county predictor is added. The unequal spread then is most likely reflected from the differences in how much growth varies from year to year within counties. However, we are still reporting the scale-location plot that includes every predictor as our final report since the county clustered standard errors fixes our unequal spread.
+looking at Model 1-3, aside from the first plot, the other models, without factoring counties, show a roughly constant variance. The rising spread appears only after the county predictor is added. The unequal spread then is most likely reflected from the differences in how much growth varies from year to year within counties. We still report the scale-location plot for the model with every predictor, keeping in mind that its standard errors are less reliable.
 
 ### Residuals vs Leverage
 ```{r}
@@ -1141,9 +1186,27 @@ knitr::kable(tab4, digits = 3, col.names = cols,
 
 All tables list the three most extreme observations in each model. The largest Cook's distance across all four models is `r r3(max(c(tab1$Cooks_D, tab2$Cooks_D, tab3$Cooks_D, tab4$Cooks_D)))`, well below the 0.5 threshold, so although some observations are unusual, none is influential enough to warrant removal.
 
+## What the analysis does and does not support
+
+- **Association, not cause.** The data are observational. A contract award and a housing boom can both follow something else, such as a new military mission or employer arriving in the county.
+- **Year is left out.** The models explain `r round(r2_full * 100, 1)`% of the variation in growth, while year alone explains `r round(r2_year_only * 100, 1)`%. Most of the movement is statewide, and these models say little about it.
+- **Short panel.** Each county contributes only four changes (2021–2024), so county-baseline estimates rest on four rows each, and the 2024 test year reflects a single market.
+- **Intervals are likely too narrow.** Each county appears up to four times, and the standard errors do not account for that, so the intervals above are probably narrower than they should be.
+- **Imputed income.** For `r sum(missing_2025)` of `r length(unique(final_data$FIPS))` counties, 2025 income is projected from three years of growth, which feeds into income change for the last base year.
+- **Extreme small places.** A single large award divided by a small population produces very large per-resident changes, which can pull the contract slope.
+
 AI Disclosure:
 
 Prompt Log:
 
 AI Critique:
 I asked the assistant for help when joining multiple source datasets together. The assistant gave me a code block that joined every column on a combination of 'Year' and 'FIPS'. The problem was that one of the columns was named 'year', and the code did not work. If I didn't check and fix the issue, we would have been unable to add the old age population percentage data to the final dataset. This would have meant significantly less explanatory power.
+
+## References
+
+- U.S. Department of the Treasury, USAspending.gov, prime award contract transactions: https://www.usaspending.gov/download_center/custom_award_data
+- U.S. Census Bureau, county population estimates (totals, and by age and sex): https://www.census.gov/programs-surveys/popest.html
+- U.S. Census Bureau, American Community Survey, table B19013 (median household income): https://data.census.gov/
+- Zillow Home Value Index (ZHVI), county level: https://www.zillow.com/research/data/
+- U.S. Bureau of Labor Statistics, Consumer Price Index for All Urban Consumers (CPI-U): https://www.bls.gov/cpi/
+- R packages not covered in the course: corrplot (Wei and Simko), tidyr (Wickham et al.), bookdown (Xie).
