@@ -1302,4 +1302,4 @@ AI Disclosure:
 Prompt Log:
 
 AI Critique:
-I asked the assistant for help when joining multiple source datasets together. The assistant gave me a code block that joined every column on a combination of 'Year' and 'FIPS'. THe problem was that one of the columns was named 'year', and the code did not work. If I didn't check and fix the issue, we would have been unable to add the old age population percentage data to the final dataset. This would have meant significantly less explanatory power.
+I asked the assistant for help when joining multiple source datasets together. The assistant gave me a code block that joined every column on a combination of 'Year' and 'FIPS'. The problem was that one of the columns was named 'year', and the code did not work. If I didn't check and fix the issue, we would have been unable to add the old age population percentage data to the final dataset. This would have meant significantly less explanatory power.
