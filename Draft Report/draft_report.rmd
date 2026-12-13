@@ -999,7 +999,7 @@ Average home-value growth in the following year ranged from `r round(min(yr_grow
 
 ## Model Checking
 
-This section of the report touches base on the 4 linear assumptions that need to be checked against our model: linearity, normally distributed residuals, constant variance (homoscedasticity), and independence. We checked the first three with diagnostic plots. Independence cannot be checked with these plots. However, although our initial data observations are not independent since each year effects the next, we used county clustered standard errors to account for this.
+This section of the report touches base on the 4 linear assumptions that need to be checked against each of our models: linearity, normally distributed residuals, constant variance (homoscedasticity), and independence. We checked the first three with diagnostic plots. Independence cannot be checked with these plots. However, although our initial data observations are not independent since each year effects the next, we used county clustered standard errors to account for this.
 
 ### Residuals vs Fitted Values
 ```{r}
@@ -1019,6 +1019,9 @@ plot(model_3$model, which = 1, sub.caption = "")
 #| fig.cap: "Residuals vs Fitted values"
 plot(model_4$model, which = 1, sub.caption = "")
 ```
+
+As shown in the above figure, most residuals are scattered randomly around zero, with the trend line staying close to zero and slightly bending at high and low fitted values. This suggest that the linearity assumption is met. Similarly Model 2 and 3 show linearity as well.
+
 ### Normal Q-Q Plot
 ```{r}
 #| label: normal-qq
@@ -1039,6 +1042,8 @@ plot(model_4$model, which = 2, sub.caption = "")
 
 ```
 
+The Normal Q-Q plot shows that most residuals fall along the reference line. There is however some deviation in the upper and lower tail. We can conclude then that the residuals are approximately normal. Since we have 532 observations, even a slight deviation and departure from normality has little effect on our estimates.
+
 ### Scale Location
 ```{r}
 #| label: scale-location
@@ -1058,19 +1063,9 @@ plot(model_3$model, which = 3, sub.caption = "")
 plot(model_4$model, which = 3, sub.caption = "")
 ```
 
+As shown in Model 4, the red trends line dips slightly in the middle of the fitted values and then continues to rise toward the higher fitted value end. This indicates that the spread of the residuals increase for county-years with higher predicted home value growth, showing slight heteroscedasticity. This indicates our constant variance assumption is not met. However, we can still report our findings with this model because we used county clustered standard errors and since this only affects the standard error the clustering corrects for it.
 
-### Exploratory Scale Location Plots
-
-
-```{r}
-#| label: scale-location-expl
-#| fig.cap: "Scale-Location plot Exploratory Results"
-
-plot(model_1$model, which = 3, labels.id = model_1$training_data$CTYNAME, sub.caption = "")
-plot(model_2$model, which = 3, labels.id = model_2$training_data$CTYNAME, sub.caption = "")
-plot(model_3$model, which = 3, labels.id = model_3$training_data$CTYNAME, sub.caption = "")
-plot(model_4$model, which = 3, labels.id = model_4$training_data$CTYNAME, sub.caption = "")
-```
+looking at Model 1-3, aside from the first plot, the other models, without factoring counties, show a roughly constant variance. The rising spread appears only after the county predictor is added. The unequal spread then is most likely reflected from the differences in how much growth varies from year to year within counties. However, we are still reporting the scale-location plot that includes every predictor as our final report since the county clustered standard errors fixes our unequal spread.
 
 ### Residuals vs Leverage
 ```{r}
@@ -1081,13 +1076,70 @@ plot(model_2$model, which = 5, cook.levels = c(.05, 1, .5, 1),sub.caption = "")
 plot(model_3$model, which = 5, cook.levels = c(.05, 1, .5, 1),sub.caption = "")
 plot(model_4$model, which = 5, cook.levels = c(.05, 1, .5, 1),sub.caption = "")
 
+changes[c("413", "481", "349"), c("CTYNAME", "year")]
 ```
 
-
+The Residuals vs Leverage plot for Model 4 flags observations 481, 413 and 349 as high-leverage points, shown by their position far to the right along the x-axis. These correspond to Petersburg city, Emporia city and Sussex County, all in 2021. Because the model includes county fixed effects, leverage measures how unusual a county-year's predictor values are compared with that county's other years. High-leverage points can pull the estimates toward them, so we compare their leverage values to a cutoff and check their Cook's distance to determine whether they are actually influential.
 
 
 ### Leverage and cook's distance on extreme points 
 
+```{r}
+#| label: leverage-helper
+influence_rows <- function(model_obj) {
+  fit <- model_obj$model
+  cd  <- cooks.distance(fit)
+  top <- names(sort(cd, decreasing = TRUE))[1:3]
+  data.frame(Row      = top,
+             County   = changes[top, "CTYNAME"],
+             Year     = changes[top, "year"],
+             Leverage = hatvalues(fit)[top],
+             Cooks_D  = cd[top],
+             row.names = NULL)
+}
+
+lev_cutoff <- function(model_obj) {
+  fit <- model_obj$model
+  round(2 * fit$rank / nobs(fit), 3)
+}
+
+cols <- c("Row", "County", "Year", "Leverage", "Cook's distance")
+r3 <- function(x) format(round(x, 3), nsmall = 3)
+```
+
+```{r}
+#| label: leverage-m1
+tab1 <- influence_rows(model_1)
+knitr::kable(tab1, digits = 3, col.names = cols,
+             caption = paste0("Model 1 (contract change): most influential observations ",
+                              "(leverage cutoff = ", lev_cutoff(model_1), ")"))
+```
+
+```{r}
+#| label: leverage-m2
+tab2 <- influence_rows(model_2)
+knitr::kable(tab2, digits = 3, col.names = cols,
+             caption = paste0("Model 2 (+ older-population change): most influential observations ",
+                              "(leverage cutoff = ", lev_cutoff(model_2), ")"))
+```
+
+```{r}
+#| label: leverage-m3
+tab3 <- influence_rows(model_3)
+knitr::kable(tab3, digits = 3, col.names = cols,
+             caption = paste0("Model 3 (+ income change): most influential observations ",
+                              "(leverage cutoff = ", lev_cutoff(model_3), ")"))
+```
+
+```{r}
+#| label: leverage-m4
+tab4 <- influence_rows(model_4)
+knitr::kable(tab4, digits = 3, col.names = cols,
+             caption = paste0("Model 4 (+ county effects): most influential observations ",
+                              "(leverage cutoff = ", lev_cutoff(model_4), ")"))
+```
+
+All tables list the three most extreme observations in each model. The largest Cook's distance across all four models is `r r3(max(c(tab1$Cooks_D, tab2$Cooks_D, tab3$Cooks_D, tab4$Cooks_D)))`, well below the 0.5 threshold, so although some observations are unusual, none is influential enough to warrant removal.
 
 AI Disclosure:
 
