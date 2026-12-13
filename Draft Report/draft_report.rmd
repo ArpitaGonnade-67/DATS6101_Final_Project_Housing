@@ -779,9 +779,20 @@ build_lm_model <- function(X_train, X_test,
 
   RMSE <- sqrt(MSE)
 
-  R_squared <- 1 -
+  # R-squared on the test set (can be negative if worse than predicting the test mean)
+  Test_R2 <- 1 -
     sum((y_test - predictions)^2) /
     sum((y_test - mean(y_test))^2)
+
+  # Number of features; if a categorical feature (county) expands into indicator
+  # columns, also report the total number of model terms
+  n_terms <- length(coef(model)) - 1
+  n_features_label <- if (n_terms > length(features)) {
+    paste0(length(features), " (", n_terms,
+           " including boolean columns for county codes)")
+  } else {
+    as.character(length(features))
+  }
 
   # 7. Actual vs Predicted Results
   results <- data.frame(
@@ -793,12 +804,12 @@ build_lm_model <- function(X_train, X_test,
   # 8. Model Evaluation Summary
   metrics <- data.frame(
     Features = paste(features, collapse = " + "),
-    Number_of_Features = length(features),
+    Number_of_Features = n_features_label,
     MAE = MAE,
     MSE = MSE,
     RMSE = RMSE,
-    R_squared = R_squared,
-    Adjusted_R_squared = summary(model)$adj.r.squared
+    Test_R2 = Test_R2,
+    Train_Adj_R2 = summary(model)$adj.r.squared
   )
   
   # 9. Coefficient Estimates and Statistical Significance
@@ -888,6 +899,11 @@ model_3 <- build_lm_model(
     "income_change_pct"
   )
 )
+# County as a categorical predictor (one baseline per county), equivalent to factor(FIPS).
+# The test set uses the training levels so both share the same 133 counties.
+X_train$FIPS_f <- factor(X_train$FIPS)
+X_test$FIPS_f  <- factor(X_test$FIPS, levels = levels(X_train$FIPS_f))
+
 model_4 <- build_lm_model(
   X_train, X_test,
   y_train, y_test,
@@ -895,7 +911,7 @@ model_4 <- build_lm_model(
     "contract_change_k",
     "older_change",
     "income_change_pct",
-    "FIPS"
+    "FIPS_f"
   )
 )
 
@@ -927,10 +943,10 @@ barplot(
   model_comparison$RMSE,
   names.arg = paste0(
     "Model ",
-    model_comparison$Number_of_Features
+    seq_len(nrow(model_comparison))
   ),
   main = "Linear Regression: Model Performance",
-  xlab = "Number of Features",
+  xlab = "Model",
   ylab = "RMSE",
   col = "steelblue"
 )
@@ -1261,4 +1277,8 @@ knitr::kable(extreme_table, digits = 3,
 
 As shown in Table \@ref(tab:leverage-table), observation 447,481,and 483 have a leverage value of `r h1`, `r h2`, and `r h3`. Since the leverage cutoff value is `r lev_cutoff`, we can conclude that all leverage values are below that cutoff level. Their cook's distance values are `r cd1`, `r cd2`, and `r cd3`. As seen within these calculations and in their corresponding plot, all are well below 0.5. These results indicate that although these points are unusual they are not influential and therefore do not need to be removed. 
 
+AI Disclosure:
 
+Prompt Log:
+
+AI Critique:
