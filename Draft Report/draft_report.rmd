@@ -1,6 +1,6 @@
 ---
 title: "Federal Contract Spending, Older Populations and Home Values in Virginia Counties, 2020–2025"
-author: "Arpita Gonnade, Menna Yohannes, YOUR NAME HERE"
+author: "Arpita Gonnade, Menna Yohannes, Galileo Perricone"
 date: "DATS 6101 · December 13, 2026"
 output:
   html_document:
@@ -1195,9 +1195,9 @@ All tables list the three most extreme observations in each model. The largest C
 - **Imputed income.** For `r sum(missing_2025)` of `r length(unique(final_data$FIPS))` counties, 2025 income is projected from three years of growth, which feeds into income change for the last base year.
 - **Extreme small places.** A single large award divided by a small population produces very large per-resident changes, which can pull the contract slope.
 
-AI Disclosure:
+## AI Disclosure
 
-Prompt Log:
+### Prompt Log
 
 <style>pre.promptlog { white-space: pre-wrap; word-break: normal; }</style>
 
@@ -1480,7 +1480,8 @@ yes commit and push to gp_linear_regression
 give me all of my prompts since I last asked
 ```
 
-AI Critique:
+### AI Critique
+
 I asked the assistant for help when joining multiple source datasets together. The assistant gave me a code block that joined every column on a combination of 'Year' and 'FIPS'. The problem was that one of the columns was named 'year', and the code did not work. If I didn't check and fix the issue, we would have been unable to add the old age population percentage data to the final dataset. This would have meant significantly less explanatory power.
 
 ## References

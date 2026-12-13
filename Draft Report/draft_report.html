@@ -9,7 +9,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
 
 
-<meta name="author" content="Arpita Gonnade, Menna Yohannes, YOUR NAME HERE" />
+<meta name="author" content="Arpita Gonnade, Menna Yohannes, Galileo Perricone" />
 
 
 <title>Federal Contract Spending, Older Populations and Home Values in Virginia Counties, 2020–2025</title>
@@ -439,7 +439,8 @@ display: none;
 
 <h1 class="title toc-ignore">Federal Contract Spending, Older
 Populations and Home Values in Virginia Counties, 2020–2025</h1>
-<h4 class="author">Arpita Gonnade, Menna Yohannes, YOUR NAME HERE</h4>
+<h4 class="author">Arpita Gonnade, Menna Yohannes, Galileo
+Perricone</h4>
 <h4 class="date">DATS 6101 · December 13, 2026</h4>
 
 </div>
@@ -507,6 +508,11 @@ cook’s distance on extreme points</a></li>
 </ul></li>
 <li><a href="#what-the-analysis-does-and-does-not-support" id="toc-what-the-analysis-does-and-does-not-support">What the analysis
 does and does not support</a></li>
+<li><a href="#ai-disclosure" id="toc-ai-disclosure">AI Disclosure</a>
+<ul>
+<li><a href="#prompt-log" id="toc-prompt-log">Prompt Log</a></li>
+<li><a href="#ai-critique" id="toc-ai-critique">AI Critique</a></li>
+</ul></li>
 <li><a href="#references" id="toc-references">References</a></li>
 </ul></li>
 </ul>
@@ -2590,8 +2596,11 @@ change for the last base year.</li>
 by a small population produces very large per-resident changes, which
 can pull the contract slope.</li>
 </ul>
-<p>AI Disclosure:</p>
-<p>Prompt Log:</p>
+</div>
+<div id="ai-disclosure" class="section level2">
+<h2>AI Disclosure</h2>
+<div id="prompt-log" class="section level3">
+<h3>Prompt Log</h3>
 <style>pre.promptlog { white-space: pre-wrap; word-break: normal; }</style>
 <pre class="promptlog"><code>What&#39;s the easiest way to pull the us census 2020 population numbers for every county in Virginia?
 
@@ -2869,13 +2878,17 @@ yes please.
 yes commit and push to gp_linear_regression
 
 give me all of my prompts since I last asked</code></pre>
-<p>AI Critique: I asked the assistant for help when joining multiple
-source datasets together. The assistant gave me a code block that joined
-every column on a combination of ‘Year’ and ‘FIPS’. The problem was that
-one of the columns was named ‘year’, and the code did not work. If I
-didn’t check and fix the issue, we would have been unable to add the old
-age population percentage data to the final dataset. This would have
-meant significantly less explanatory power.</p>
+</div>
+<div id="ai-critique" class="section level3">
+<h3>AI Critique</h3>
+<p>I asked the assistant for help when joining multiple source datasets
+together. The assistant gave me a code block that joined every column on
+a combination of ‘Year’ and ‘FIPS’. The problem was that one of the
+columns was named ‘year’, and the code did not work. If I didn’t check
+and fix the issue, we would have been unable to add the old age
+population percentage data to the final dataset. This would have meant
+significantly less explanatory power.</p>
+</div>
 </div>
 <div id="references" class="section level2">
 <h2>References</h2>
