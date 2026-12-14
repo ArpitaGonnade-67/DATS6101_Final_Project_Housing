@@ -11,3 +11,4 @@ R packages required:
   "corrplot",
   "bookdown"
 
+Everything needed to run the notebook and analysis is in the "Draft Report" Folder. Knit darf_report.rmd or look at the pre generated html.
