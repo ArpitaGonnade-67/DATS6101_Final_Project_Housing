@@ -1008,7 +1008,7 @@ data.frame(
 )
 ```
 
-Average real home-value growth in the following year ranged from `r round(min(yr_growth), 1)`% (for *t* = `r names(which.min(yr_growth))`) to `r round(max(yr_growth), 1)`% (for *t* = `r names(which.max(yr_growth))`). Contract and older-population changes together explain `r round(r2_full * 100, 1)`% of the variation in growth. Year alone explains `r format(round(r2_year_only * 100, 1), nsmall = 1)`%, and adding year to the contract and older-population model would raise its R² to `r round(r2_with_year * 100, 1)`%, so most of the explainable variation is the shared year-to-year swing rather than differences between counties.
+Average real home-value growth in the following year ranged from `r round(min(yr_growth), 1)`% (for *t* = `r names(which.min(yr_growth))`) to `r round(max(yr_growth), 1)`% (for *t* = `r names(which.max(yr_growth))`). Contract and older-population changes together explain `r round(r2_full * 100, 1)`% of the variation in growth. Year alone explains `r format(round(r2_year_only * 100, 1), nsmall = 1)`%, and adding year to the contract and older-population model would raise its R² to `r round(r2_with_year * 100, 1)`%, indicating that shared annual conditions account for considerably more variation than the two predictors examined here.
 
 ## What we found
 
@@ -1044,7 +1044,7 @@ has_zero <- function(r) r$CI_Lower < 0 & r$CI_Upper > 0
 best_rmse <- min(model_comparison$RMSE)
 ```
 
-**In short:** the contract interval `r if (has_zero(m2_contract) && has_zero(m4_contract)) "includes zero in both models, so we find no detectable association" else "excludes zero in at least one model, so there is some evidence of an association"` between real contract changes and next-year real home-value growth. A 1-point rise in the older-population share is associated with `r r3(abs(m2_older$Estimate))` points `r if (m2_older$Estimate < 0) "slower" else "faster"` real growth in Model 2. With a baseline for each county (Model 4), the estimate is `r r3(m4_older$Estimate)`, with a standard error of `r r3(m4_older$Std_Error)` against `r r3(m2_older$Std_Error)` in Model 2, and its interval `r if (has_zero(m4_older)) "includes zero" else "excludes zero"`. `r if (has_zero(m4_older)) "The estimate shrinks only a little, so the association does not disappear within counties; four rows per county are simply too few to estimate it precisely." else ""` The best model's test RMSE (`r r3(best_rmse)`) is `r if (best_rmse > baseline_rmse) "no better than" else "only slightly below"` the training-average baseline (`r r3(baseline_rmse)`), so none of the models improves on simply predicting average growth.
+**In short:** the contract interval `r if (has_zero(m2_contract) && has_zero(m4_contract)) "includes zero in both models, so we find no detectable association" else "excludes zero in at least one model, so there is some evidence of an association"` between real contract changes and next-year real home-value growth. A 1-point rise in the older-population share is associated with `r r3(abs(m2_older$Estimate))` points `r if (m2_older$Estimate < 0) "slower" else "faster"` real growth in Model 2. With a baseline for each county (Model 4), the estimate is `r r3(m4_older$Estimate)`, with a standard error of `r r3(m4_older$Std_Error)` against `r r3(m2_older$Std_Error)` in Model 2, and its interval `r if (has_zero(m4_older)) "includes zero" else "excludes zero"`. 
 
 
 
@@ -1093,7 +1093,7 @@ plot(model_4$model, which = 2, sub.caption = "")
 
 ```
 
-The Normal Q-Q plot shows that most residuals fall along the reference line. There is however some deviation in the upper and lower tail. We can conclude then that the residuals are approximately normal. Since we have 532 observations, even a slight deviation and departure from normality has little effect on our estimates.
+Most residuals follow the reference line through the center of the distribution. However, there are noticeable departures in the tails, particularly in the upper tails of Models 1–3. These departures suggest that the normality assumption is imperfect and that the reported confidence intervals and p-values should be interpreted cautiously.
 
 ### Scale Location
 ```{r}
@@ -1116,7 +1116,7 @@ plot(model_4$model, which = 3, sub.caption = "")
 
 As shown in Model 4, the red trends line dips slightly in the middle of the fitted values and then continues to rise toward the higher fitted value end. This indicates that the spread of the residuals increase for county-years with higher predicted home value growth, showing slight heteroscedasticity. This indicates our constant variance assumption is not met. Unequal spread does not bias the estimates, but it makes their standard errors less reliable.
 
-looking at Model 1-3, aside from the first plot, the other models, without factoring counties, show a roughly constant variance. The rising spread appears only after the county predictor is added. The unequal spread then is most likely reflected from the differences in how much growth varies from year to year within counties. We still report the scale-location plot for the model with every predictor, keeping in mind that its standard errors are less reliable.
+looking at Model 1-3, aside from the first plot, the other models, without factoring counties, show a roughly constant variance. The rising spread appears only after the county predictor is added. We still report the scale-location plot for the model with every predictor, keeping in mind that its standard errors are less reliable.
 
 ### Residuals vs Leverage
 ```{r}
@@ -1196,9 +1196,9 @@ knitr::kable(tab4, digits = 3, col.names = cols,
 ## What the analysis does and does not support
 
 - **Association, not cause.** The data are observational. A contract award and a housing boom can both follow something else, such as a new military mission or employer arriving in the county.
-- **Year is left out.** The models explain `r round(r2_full * 100, 1)`% of the variation in growth, while year alone explains `r round(r2_year_only * 100, 1)`%. Year on its own explains more than our predictors do, and these models say nothing about that statewide swing.
+- **Year is left out.** In our full-sample comparison, changes in contract spending and older-population share together explain `r round(r2_full * 100, 1)`% of the variation in growth, while year alone explains `r round(r2_year_only * 100, 1)`%. Year on its own explains more than our predictors do, and these models say nothing about that statewide swing.
 - **Short panel.** Each county contributes only three changes in the training set (2021–2023), so county-baseline estimates rest on three rows each, and the 2024 test year reflects a single market.
-- **Intervals are likely too narrow.** In Models 1–3, each county appears up to four times, and nothing accounts for that. In all four models, counties in the same year share the statewide swing that the models leave out, so their errors are correlated, and the intervals above are probably narrower than they should be. The older-population interval in Model 4 already includes zero and would widen further once this is accounted for.
+- **Intervals are likely too narrow.** In Models 1–3, each county appears multiple times, and nothing accounts for that. In all four models, counties in the same year share the statewide swing that the models leave out, so their errors are correlated, and the intervals above are probably narrower than they should be. 
 - **Extreme small places.** A single large award divided by a small population produces very large per-resident changes, which can pull the contract slope.
 
 ## AI Disclosure

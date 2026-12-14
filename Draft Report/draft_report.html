@@ -2092,9 +2092,9 @@ data.frame(
 -0.1% (for <em>t</em> = 2024) to 3.2% (for <em>t</em> = 2021). Contract
 and older-population changes together explain 2.5% of the variation in
 growth. Year alone explains 15.2%, and adding year to the contract and
-older-population model would raise its R² to 17.2%, so most of the
-explainable variation is the shared year-to-year swing rather than
-differences between counties.</p>
+older-population model would raise its R² to 17.2%, indicating that
+shared annual conditions account for considerably more variation than
+the two predictors examined here.</p>
 </div>
 </div>
 <div id="what-we-found" class="section level2">
@@ -2202,12 +2202,7 @@ changes and next-year real home-value growth. A 1-point rise in the
 older-population share is associated with 2.271 points slower real
 growth in Model 2. With a baseline for each county (Model 4), the
 estimate is -1.891, with a standard error of 1.045 against 0.616 in
-Model 2, and its interval includes zero. The estimate shrinks only a
-little, so the association does not disappear within counties; four rows
-per county are simply too few to estimate it precisely. The best model’s
-test RMSE (3.258) is no better than the training-average baseline
-(3.256), so none of the models improves on simply predicting average
-growth.</p>
+Model 2, and its interval includes zero.</p>
 </div>
 <div id="model-checking" class="section level2">
 <h2>Model Checking</h2>
@@ -2295,11 +2290,11 @@ plot(model_4$model, which = 2, sub.caption = &quot;&quot;)</code></pre>
 Normal Q-Q plot of standardized residuals
 </p>
 </div>
-<p>The Normal Q-Q plot shows that most residuals fall along the
-reference line. There is however some deviation in the upper and lower
-tail. We can conclude then that the residuals are approximately normal.
-Since we have 532 observations, even a slight deviation and departure
-from normality has little effect on our estimates.</p>
+<p>Most residuals follow the reference line through the center of the
+distribution. However, there are noticeable departures in the tails,
+particularly in the upper tails of Models 1–3. These departures suggest
+that the normality assumption is imperfect and that the reported
+confidence intervals and p-values should be interpreted cautiously.</p>
 </div>
 <div id="scale-location" class="section level3">
 <h3>Scale Location</h3>
@@ -2346,11 +2341,9 @@ not met. Unequal spread does not bias the estimates, but it makes their
 standard errors less reliable.</p>
 <p>looking at Model 1-3, aside from the first plot, the other models,
 without factoring counties, show a roughly constant variance. The rising
-spread appears only after the county predictor is added. The unequal
-spread then is most likely reflected from the differences in how much
-growth varies from year to year within counties. We still report the
-scale-location plot for the model with every predictor, keeping in mind
-that its standard errors are less reliable.</p>
+spread appears only after the county predictor is added. We still report
+the scale-location plot for the model with every predictor, keeping in
+mind that its standard errors are less reliable.</p>
 </div>
 <div id="residuals-vs-leverage" class="section level3">
 <h3>Residuals vs Leverage</h3>
@@ -2587,21 +2580,20 @@ knitr::kable(tab4, digits = 3, col.names = cols,
 <li><strong>Association, not cause.</strong> The data are observational.
 A contract award and a housing boom can both follow something else, such
 as a new military mission or employer arriving in the county.</li>
-<li><strong>Year is left out.</strong> The models explain 2.5% of the
-variation in growth, while year alone explains 15.2%. Year on its own
-explains more than our predictors do, and these models say nothing about
-that statewide swing.</li>
+<li><strong>Year is left out.</strong> In our full-sample comparison,
+changes in contract spending and older-population share together explain
+2.5% of the variation in growth, while year alone explains 15.2%. Year
+on its own explains more than our predictors do, and these models say
+nothing about that statewide swing.</li>
 <li><strong>Short panel.</strong> Each county contributes only three
 changes in the training set (2021–2023), so county-baseline estimates
 rest on three rows each, and the 2024 test year reflects a single
 market.</li>
 <li><strong>Intervals are likely too narrow.</strong> In Models 1–3,
-each county appears up to four times, and nothing accounts for that. In
+each county appears multiple times, and nothing accounts for that. In
 all four models, counties in the same year share the statewide swing
 that the models leave out, so their errors are correlated, and the
-intervals above are probably narrower than they should be. The
-older-population interval in Model 4 already includes zero and would
-widen further once this is accounted for.</li>
+intervals above are probably narrower than they should be.</li>
 <li><strong>Extreme small places.</strong> A single large award divided
 by a small population produces very large per-resident changes, which
 can pull the contract slope.</li>
