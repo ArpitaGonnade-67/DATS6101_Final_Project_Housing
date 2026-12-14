@@ -2049,8 +2049,7 @@ print(model_comparison)</code></pre>
 <p>Adding county as a categorical predictor goes one step further: it
 gives each county its own <strong>growth rate</strong>, so the model can
 only ask whether a county grows faster than <em>its own usual pace</em>
-after its contracts rise. This is a stricter test, estimated from only
-four rows per county.</p>
+after its contracts rise.</p>
 <div id="how-much-of-the-variation-is-year-to-year" class="section level3">
 <h3>How much of the variation is year-to-year?</h3>
 <p>Part of the variation in real home-value growth is a statewide swing
@@ -2194,14 +2193,21 @@ four models’ test RMSEs range from 3.258 to 3.855, and every test R² is
 negative (from -1.168 to -0.549). Growth after 2024 was lower than in
 the training years, and the models do not know that.</li>
 </ul>
+<pre class="r"><code># Does a 95% interval include zero?
+has_zero &lt;- function(r) r$CI_Lower &lt; 0 &amp; r$CI_Upper &gt; 0
+best_rmse &lt;- min(model_comparison$RMSE)</code></pre>
 <p><strong>In short:</strong> the contract interval includes zero in
 both models, so we find no detectable association between real contract
-changes and next-year real home-value growth. Increases in the
-older-population share are associated with slower growth in Model 2, but
-once each county has its own baseline (Model 4) the interval includes
-zero, so that association comes mainly from differences between
-counties. None of the models predicts 2024 meaningfully better than the
-training average.</p>
+changes and next-year real home-value growth. A 1-point rise in the
+older-population share is associated with 2.271 points slower real
+growth in Model 2. With a baseline for each county (Model 4), the
+estimate is -1.891, with a standard error of 1.045 against 0.616 in
+Model 2, and its interval includes zero. The estimate shrinks only a
+little, so the association does not disappear within counties; four rows
+per county are simply too few to estimate it precisely. The best model’s
+test RMSE (3.258) is no better than the training-average baseline
+(3.256), so none of the models improves on simply predicting average
+growth.</p>
 </div>
 <div id="model-checking" class="section level2">
 <h2>Model Checking</h2>
@@ -2210,7 +2216,7 @@ that need to be checked against each of our models: linearity, normally
 distributed residuals, constant variance (homoscedasticity), and
 independence. We checked the first three with diagnostic plots.
 Independence cannot be checked with these plots. Our observations are
-not independent, since each county appears in up to four rows, so the
+not independent, since each county appears in multiple rows, so the
 standard errors and p-values from these models are likely too small.</p>
 <div id="residuals-vs-fitted-values" class="section level3">
 <h3>Residuals vs Fitted Values</h3>
@@ -2585,9 +2591,10 @@ as a new military mission or employer arriving in the county.</li>
 variation in growth, while year alone explains 15.2%. Year on its own
 explains more than our predictors do, and these models say nothing about
 that statewide swing.</li>
-<li><strong>Short panel.</strong> Each county contributes only four
-changes (2021–2024), so county-baseline estimates rest on four rows
-each, and the 2024 test year reflects a single market.</li>
+<li><strong>Short panel.</strong> Each county contributes only three
+changes in the training set (2021–2023), so county-baseline estimates
+rest on three rows each, and the 2024 test year reflects a single
+market.</li>
 <li><strong>Intervals are likely too narrow.</strong> In Models 1–3,
 each county appears up to four times, and nothing accounts for that. In
 all four models, counties in the same year share the statewide swing
@@ -2883,7 +2890,94 @@ yes please.
 
 yes commit and push to gp_linear_regression
 
-give me all of my prompts since I last asked</code></pre>
+give me all of my prompts since I last asked
+
+what was the context for this bit from my prompt log [pasted the merge &#39;by&#39; error and the tidyr errors]
+
+based on this document, what are some ways to show in this report how we went from our original data sets (pulled from the us government contract website, zillow&#39;s housing prices, the census&#39; population numbers, and the BLS inflation numbers) to the final dataset csv? note that the column list here is not complete and would need to be updated with the new columns [pasted dataset table]
+
+no flow diagram, we can deal with that later. for now, I need you to build versions of each .py file as .rmd
+
+yes commit and push to gp_linear_regression
+
+can I safely delete the python versions
+
+reword that, make a version of the table that links to the rmds instead of the pys in the draft report, delete the four ..py files, and commit
+
+can you put in the ai critique paragraph
+
+fix the typo
+
+what are the current differences beteween this branch and main
+
+her cuts were intentional, but I wanted to add back in the thing that backs up the 50%, which we did together. please keep her cuts and add the changes we made since then
+
+yes push to gp_linear_regression and open a pr
+
+try to merge everything together
+
+check if main has been updated, then tell me the new status of the PR
+
+merge main in again and re-add our changes, it was likely by mistake
+
+merge the PR
+
+based on the following guidelines, what is there still to complete: [pasted project page and Project Guidelines]
+
+yes do items 1-8 (4 needs to be SHORT) 5(everything needs to be dropped) (7 I will fill in the prompt log) and push. we are team A but I&#39;ll deal with that. then push and MERGE to main
+
+okay but the standard errors are only too small on the models that don&#39;t include FACTOR(FIPS) right
+
+yes please
+
+fill in the prompt log with this, push merge and re knit [pasted prompt log]
+
+get rid of the level stuff, do all that again the name in
+
+did someone make a commit since I last loaded main
+
+explore the impacts of implementing this plan: [pasted plan for switching the four models to inflation-adjusted variables]
+
+go through one more time and confirm that these are all the changes that would need to be made
+
+make all those changes
+
+give me all of the prompts I used in this session
+
+
+based on these guidelines:
+
+[Full DATS 6101 Project and Project Guidelines: Report, Slides and Talk instructions pasted here]
+
+how well does this project follow them?
+
+https://github.com/ArpitaGonnade-67/DATS6101_Final_Project_Housing
+
+Attached files: Housing Price Prediction.pdf, real_final_project_dataset.csv, draft_report.rmd, draft_report.html
+
+Prompt 2
+
+I just want to change the language around the calculations in the rmd, how do I do that and turn it into an html again without changing the calculations
+
+Prompt 3 (interrupted)
+
+let&#39;s say I replace the nominal variables with the inflation adjusted variables. tell me exactly what I would need to change
+
+Prompt 4
+
+let&#39;s say I replace the nominal variables with the inflation adjusted variables in the four models. tell me exactly what I would need to change
+
+Prompt 5
+
+here&#39;s the new versions of both. assess and explain exactly what I&#39;ll need to change about the slides to match the new version
+
+Attached files: draft_report(1).html, draft_report(1).rmd
+
+Prompt 6
+
+give me all the prompts I used for this session
+
+</code></pre>
 </div>
 <div id="ai-critique" class="section level3">
 <h3>AI Critique</h3>
